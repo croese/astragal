@@ -1,0 +1,76 @@
+"""Operator descriptions: the syntax a pack adds to the formula grammar."""
+
+from dataclasses import dataclass
+from enum import IntEnum, StrEnum
+
+
+class Kind(StrEnum):
+    """Where an operator sits relative to its operands."""
+
+    PREFIX = "prefix"  # before one operand: `-x`, `d20`
+    INFIX = "infix"  # between two operands: `x + y`, `3d6`
+    POSTFIX = "postfix"  # after one operand: `4d6kh3`, `3d6 fitd`
+
+
+class Arg(StrEnum):
+    """Whether a postfix operator takes a number right after it (`kh3`)."""
+
+    NONE = "none"
+    OPTIONAL = "optional"
+    REQUIRED = "required"
+
+
+class Precedence(IntEnum):
+    """Named precedence levels. Higher binds tighter.
+
+    Packs may use any int, e.g. ``Precedence.DICE - 5`` to slot between levels.
+    """
+
+    OUTCOME = 10  # whole-roll readers: `3d6 fitd` applies to everything before it
+    SUM = 20  # + -
+    PRODUCT = 30  # * /
+    PREFIX = 40  # unary minus
+    MODIFIER = 50  # kh, kl: apply to a dice term, so they sit below DICE
+    DICE = 60  # d
+
+
+RESERVED_CHARS = frozenset("()")
+
+
+@dataclass(frozen=True, kw_only=True)
+class Operator:
+    """One piece of syntax: a symbol in a given position, owned by a pack."""
+
+    symbol: str
+    kind: Kind
+    precedence: int
+    pack: str
+    arg: Arg = Arg.NONE  # postfix only
+    right_assoc: bool = False  # infix only
+
+    def __post_init__(self) -> None:
+        if not self.symbol:
+            raise ValueError("operator symbol must not be empty")
+        bad = [c for c in self.symbol if c.isspace() or c.isdigit() or c in RESERVED_CHARS]
+        if bad:
+            raise ValueError(
+                f"operator symbol {self.symbol!r} may not contain whitespace, digits or "
+                f"parentheses (found {bad[0]!r})"
+            )
+        if self.precedence < 1:
+            # The parser starts every expression at binding power 0, so 0 or below never binds.
+            raise ValueError(f"operator {self.symbol!r}: precedence must be at least 1")
+        if self.arg is not Arg.NONE and self.kind is not Kind.POSTFIX:
+            raise ValueError(f"operator {self.symbol!r}: only postfix operators take an arg")
+        if self.right_assoc and self.kind is not Kind.INFIX:
+            raise ValueError(f"operator {self.symbol!r}: only infix operators have associativity")
+
+    @property
+    def follows_operand(self) -> bool:
+        """Infix and postfix operators come after an operand; prefix ones start an expression.
+
+        The parser looks operators up by (symbol, follows_operand), so two operators that
+        agree on both can't coexist: `-` can be prefix and infix, but `!` can't be both
+        infix and postfix.
+        """
+        return self.kind is not Kind.PREFIX

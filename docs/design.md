@@ -65,6 +65,8 @@ formula string
   ```
 - Rules that look at the whole pool (FitD crit = two or more 6s, Shadowrun glitch = ones > half the pool) are plain Python callables too.
 - Composition is just functions: `first_match(crit_rule, range_table(...))`.
+- In formula strings, a pack's outcome syntax (`3d6 fitd`) is a postfix operator with the lowest precedence (`Precedence.OUTCOME`). The parser gives it no special meaning; the pack registers what it does at roll time (aggregation and/or interpret hooks).
+- Misuse such as `3d6 fitd + 2` (adding to an outcome) is rejected by `requires`/`provides` validation when the formula is parsed: `fitd` provides an outcome but no `total`, and `+` requires `total`. There is no special "must be outermost" rule for outcome operators.
 
 ## Decorators and registries
 

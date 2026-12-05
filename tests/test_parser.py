@@ -1,0 +1,99 @@
+import pytest
+
+from astragal import Arg, FormulaSyntaxError, Kind, Pack, Precedence, Roller
+from astragal.tree import Postfix
+
+
+def parse(formula: str, *packs: Pack) -> str:
+    return str(Roller(packs).parse(formula))
+
+
+def extras() -> Pack:
+    """A test pack with an outcome reader, a right-associative infix and a required arg."""
+    pack = Pack("extra")
+    pack.operator("fitd", kind=Kind.POSTFIX, precedence=Precedence.OUTCOME)(lambda: None)
+    pack.operator("^", kind=Kind.INFIX, precedence=35, right_assoc=True)(lambda: None)
+    pack.operator("x", kind=Kind.POSTFIX, precedence=Precedence.MODIFIER, arg=Arg.REQUIRED)(
+        lambda: None
+    )
+    return pack
+
+
+@pytest.mark.parametrize(
+    ("formula", "tree"),
+    [
+        ("7", "7"),
+        ("3d6+2", "(+ (d 3 6) 2)"),
+        ("d20+5", "(+ (d 20) 5)"),
+        ("1+2*3", "(+ 1 (* 2 3))"),
+        ("(1+2)*3", "(* (+ 1 2) 3)"),
+        ("1-2-3", "(- (- 1 2) 3)"),
+        ("8/2/2", "(/ (/ 8 2) 2)"),
+        ("-3d6", "(- (d 3 6))"),
+        ("2 - -1", "(- 2 (- 1))"),
+        ("4d6kh3", "(kh (d 4 6) 3)"),
+        ("4d6kh", "(kh (d 4 6))"),
+        ("4d6kh3+1", "(+ (kh (d 4 6) 3) 1)"),
+        ("2d20kl1*2", "(* (kl (d 2 20) 1) 2)"),
+        ("3d6kh2kl1", "(kl (kh (d 3 6) 2) 1)"),
+        ("(1+2)d6", "(d (+ 1 2) 6)"),
+        (" 3 d 6 ", "(d 3 6)"),
+        ("((3))", "3"),
+    ],
+)
+def test_core_formulas(formula: str, tree: str) -> None:
+    assert parse(formula) == tree
+
+
+@pytest.mark.parametrize(
+    ("formula", "tree"),
+    [
+        ("2d6+1 fitd", "(fitd (+ (d 2 6) 1))"),  # outcome reads the whole roll
+        ("2^3^2", "(^ 2 (^ 3 2))"),  # right-associative
+        ("2*3^2", "(* 2 (^ 3 2))"),  # custom precedence between PRODUCT and PREFIX
+        ("4d6x2", "(x (d 4 6) 2)"),
+    ],
+)
+def test_pack_formulas(formula: str, tree: str) -> None:
+    assert parse(formula, extras()) == tree
+
+
+def test_nodes_record_their_pack() -> None:
+    tree = Roller([extras()]).parse("3d6 fitd")
+    assert isinstance(tree, Postfix)
+    assert tree.op.pack == "extra"
+    assert str(tree.operand) == "(d 3 6)"
+
+
+@pytest.mark.parametrize(
+    ("formula", "message", "position"),
+    [
+        ("", "unexpected end of formula", 0),
+        ("3d", "unexpected end of formula", 2),
+        ("(1+2", "expected ')'", 4),
+        ("1+2)", "unexpected ')'", 3),
+        ("*3", "'*' needs a value before it", 0),
+        ("3 4", "unexpected '4'", 2),
+        ("3d6 fitd", "unknown operator 'fitd'", 4),
+        ("3D6", "unknown operator 'D', did you mean 'd'?", 1),
+        ("4d6kj3", "unknown operator 'kj', did you mean 'kl' or 'kh'?", 3),
+        ("3d6#", "unexpected character '#'", 3),
+        ("1" + "0" * 15, "number is too long (at most 15 digits)", 0),
+    ],
+)
+def test_syntax_errors(formula: str, message: str, position: int) -> None:
+    with pytest.raises(FormulaSyntaxError) as info:
+        Roller().parse(formula)
+    assert info.value.message == message
+    assert info.value.position == position
+
+
+def test_required_arg_missing() -> None:
+    with pytest.raises(FormulaSyntaxError, match="'x' needs a number after it"):
+        Roller([extras()]).parse("4d6x+1")
+
+
+@pytest.mark.parametrize("formula", ["(" * 500 + "1" + ")" * 500, "-" * 500 + "1"])
+def test_deep_nesting_is_a_syntax_error(formula: str) -> None:
+    with pytest.raises(FormulaSyntaxError, match="nested too deeply"):
+        Roller().parse(formula)

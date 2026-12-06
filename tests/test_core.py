@@ -41,6 +41,48 @@ def test_totals(formula: str, faces: tuple[int, ...], total: int) -> None:
     assert roll(formula, *faces) == total
 
 
+# `+` joins two pools
+
+
+@pytest.mark.parametrize(
+    ("formula", "faces", "total"),
+    [
+        ("2d6+1d8", (3, 4, 8), 15),  # the same total as adding
+        ("(2d6+1d8)kh1", (3, 4, 8), 8),  # but the dice stay dice: the best of all three
+        ("(2d6+1d8)kl1", (3, 4, 8), 3),
+        ("(1d6+1d6+1d6)kh2", (2, 5, 4), 9),  # joins chain
+        ("(2d6+1d8)!", (6, 1, 8, 2, 3), 20),  # each die explodes on its own highest face
+        ("4d6kh3+1d6", (1, 6, 5, 4, 2), 17),  # a dropped die stays dropped
+        ("0d6+0d8", (), 0),  # no dice still has a total
+        ("2d6+1d8+2", (3, 4, 8), 17),  # a number added at the end is arithmetic
+    ],
+)
+def test_join_totals(formula: str, faces: tuple[int, ...], total: int) -> None:
+    assert roll(formula, *faces) == total
+
+
+def test_joined_pool_counts_successes() -> None:
+    # (8d10+2d10)>=8 counts across both: CofD bonus dice, say.
+    assert roll("(2d10+1d10)>=8", 8, 3, 10) == {"successes": 2}
+
+
+def test_joined_dice_are_in_the_record_in_roll_order() -> None:
+    record = Roller(rng=FixedRng.faces(3, 4, 8)).roll_record("(2d6+1d8)kh1")
+    assert [(d.die, d.face, d.dropped_by) for d in record.dice] == [
+        ("d6", "3", "kh"),
+        ("d6", "4", "kh"),
+        ("d8", "8", None),
+    ]
+
+
+def test_join_keeps_where_each_pool_was_rolled_from() -> None:
+    ctx = RollContext(FixedRng(), max_dice=10)
+    joined = core_module.add(ctx, ctx.roll(Die.numbered(6), 0), ctx.roll(Die.numbered(8), 0))
+    assert isinstance(joined, Pool)
+    assert joined.dice == ()
+    assert joined.rolled_from == (Die.numbered(6), Die.numbered(8))
+
+
 def test_successes() -> None:
     assert roll("6d10>=8", 8, 10, 1, 7, 9, 3) == {"successes": 3}
     assert roll("4d6<=2", 1, 2, 3, 6) == {"successes": 2}

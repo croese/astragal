@@ -67,6 +67,7 @@ class Roller:
             prefix={op: f for pack in self.packs for op, f in pack.prefix_impls.items()},
             infix={op: f for pack in self.packs for op, f in pack.infix_impls.items()},
             postfix={op: f for pack in self.packs for op, f in pack.postfix_impls.items()},
+            term={op: f for pack in self.packs for op, f in pack.term_impls.items()},
         )
         self.max_dice = max_dice
 

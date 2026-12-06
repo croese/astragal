@@ -9,6 +9,9 @@ operator whose contract doesn't fit:
     (4d6>=5)+1     '+' needs 'total', but its left side (from '>=') has only 'successes'
     3d6 fitd + 2   '+' would discard the outcome 'fitd.tier' (from 'fitd')
 
+A shape also says whether the value is still a pool of dice, because `+` joins two
+pools without needing totals (`2dA+1dP`), but needs a total on both sides otherwise.
+
 Operators that don't declare a result make their shape *unknown* (None), and checks that
 depend on an unknown shape are skipped: the checker only reports what it knows is wrong.
 """
@@ -17,9 +20,9 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from astragal.errors import FormulaCheckError
-from astragal.operators import Keeps, Operator
+from astragal.operators import Keeps, Operator, Pooled
 from astragal.result import TOTAL
-from astragal.tree import Expr, Infix, Number, Postfix, Prefix
+from astragal.tree import Expr, Infix, Number, Postfix, Prefix, Term
 
 
 @dataclass(frozen=True)
@@ -29,6 +32,7 @@ class Shape:
     counters: frozenset[str]
     outcomes: frozenset[str]
     source: str  # "a number", or the operator symbol in quotes
+    pool: bool = False  # still dice, not counters
 
     @property
     def names(self) -> frozenset[str]:
@@ -47,6 +51,8 @@ def _shape(node: Expr, formula: str) -> Shape | None:
     match node:
         case Number():
             return NUMBER
+        case Term(op):
+            return _apply(op, node.pos, [], formula)
         case Prefix(op, operand):
             return _apply(op, node.pos, [("operand", _shape(operand, formula))], formula)
         case Infix(op, left, right):
@@ -62,10 +68,13 @@ def _apply(
     def fail(message: str) -> FormulaCheckError:
         return FormulaCheckError(message, formula, pos)
 
+    # Pools that join needn't meet `requires`. An unknown side might be a pool, so it
+    # doesn't rule joining out: the check only reports what it knows is wrong.
+    joins = op.pooled is Pooled.JOIN and all(shape is None or shape.pool for _, shape in operands)
     for where, shape in operands:
         if shape is None:
             continue  # unknown: nothing to check against
-        if op.requires is not None:
+        if op.requires is not None and not joins:
             missing = op.requires - shape.names
             if missing:
                 raise fail(
@@ -87,7 +96,7 @@ def _apply(
         return None  # the operator didn't say what its result has
     source = f"{op.symbol!r}"
     if op.keeps is Keeps.NOTHING:
-        return Shape(op.provides, op.outcomes, source)
+        return Shape(op.provides, op.outcomes, source, op.pooled is Pooled.YES)
     known = [shape for _, shape in operands if shape is not None]
     if len(known) < len(operands):
         return None  # something passes through, but we don't know what
@@ -95,7 +104,7 @@ def _apply(
     outcomes = op.outcomes
     if op.keeps is Keeps.ALL:
         outcomes = outcomes.union(*(shape.outcomes for shape in known))
-    return Shape(counters, outcomes, source)
+    return Shape(counters, outcomes, source, op.pooled is Pooled.YES or joins)
 
 
 def _names(names: Collection[str]) -> str:

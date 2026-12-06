@@ -1,10 +1,12 @@
-"""The core pack: arithmetic, dice, keep highest/lowest and success counting.
+"""The core pack: arithmetic, dice, keep highest/lowest, exploding and rerolling, and
+success counting.
 
 Every roller loads it. It is written exactly like any other pack, with no special
 access to the parser or evaluator.
 
 Arithmetic rule: the operator applies to `total`, and every other counter from both
 sides is added together, so `{"total": 5, "crit": 1} * 2` is `{"total": 10, "crit": 1}`.
+The exception is `+` between two pools of dice, which joins them into one pool.
 """
 
 import operator
@@ -12,9 +14,9 @@ from collections.abc import Callable
 from dataclasses import replace
 
 from astragal.context import RollContext
-from astragal.dice import Die
+from astragal.dice import Die, NumberedFaces, RolledDie
 from astragal.errors import RollError
-from astragal.operators import Arg, Keeps, Precedence
+from astragal.operators import Arg, Keeps, Pooled, Precedence
 from astragal.pack import Contract, Pack
 from astragal.result import TOTAL, Result
 from astragal.values import Pool, Value, as_result
@@ -24,8 +26,10 @@ core = Pack("core", version=__version__)  # shipped packs share the library's
 
 # Contracts checked at parse time (see check.py).
 ARITHMETIC = Contract(requires={TOTAL}, provides={TOTAL}, keeps=Keeps.COUNTERS)
-DICE = Contract(requires={TOTAL}, provides={TOTAL})  # count and sides are numbers
-KEEP = Contract(keeps=Keeps.ALL, provides=())  # a pool in, the same pool out
+# `+` joins two pools, which needn't have totals (`2dA+1dP`); otherwise it's arithmetic.
+JOIN = Contract(requires={TOTAL}, provides=(), keeps=Keeps.COUNTERS, pooled=Pooled.JOIN)
+DICE = Contract(requires={TOTAL}, provides={TOTAL}, pooled=Pooled.YES)  # count and sides
+KEEP = Contract(keeps=Keeps.ALL, provides=(), pooled=Pooled.YES)  # a pool in, a pool out
 SUCCESSES = Contract(requires={TOTAL}, provides={"successes"})
 
 
@@ -60,10 +64,13 @@ def _pool(value: Value, symbol: str) -> Pool:
 
 
 def _face_value(pool: Pool, index: int, symbol: str) -> int:
-    value = pool.dice[index].face.value
+    return _value(pool.dice[index], symbol)
+
+
+def _value(rolled: RolledDie, symbol: str) -> int:
+    value = rolled.face.value
     if value is None:
-        face = pool.dice[index].face.label
-        raise RollError(f"{symbol!r} needs numbered faces, but rolled {face!r}")
+        raise RollError(f"{symbol!r} needs numbered faces, but rolled {rolled.face.label!r}")
     return value
 
 
@@ -83,8 +90,15 @@ def _arithmetic(left: Value, right: Value, symbol: str, apply: Callable[[int, in
 # Arithmetic
 
 
-@core.infix("+", precedence=Precedence.SUM, **ARITHMETIC)
+@core.infix("+", precedence=Precedence.SUM, **JOIN)
 def add(ctx: RollContext, left: Value, right: Value) -> Value:
+    """`3d6+2` adds totals. `2d6+1d8` joins the two pools into one, so the dice stay
+    dice: `(2d6+1d8)kh1` keeps the best of all three, and symbol dice can be mixed."""
+    if isinstance(left, Pool) and isinstance(right, Pool):
+        return Pool(
+            left.dice + right.dice,
+            tuple(dict.fromkeys(left.rolled_from + right.rolled_from)),
+        )
     return _arithmetic(left, right, "+", operator.add)
 
 
@@ -159,6 +173,83 @@ def keep_highest(ctx: RollContext, operand: Value, count: int | None) -> Value:
 @core.postfix("kl", precedence=Precedence.MODIFIER, arg=Arg.OPTIONAL, **KEEP)
 def keep_lowest(ctx: RollContext, operand: Value, count: int | None) -> Value:
     return _keep(_pool(operand, "kl"), 1 if count is None else count, "kl", highest=False)
+
+
+# Exploding and rerolling
+
+
+def _every_face(die: Die, test: Callable[[int], bool]) -> bool:
+    """Whether `test` holds for every face's value. Faces without a value fail it.
+
+    `test` is a threshold (>= n or <= n), so for an ordinary die checking the lowest and
+    highest face is enough: a d1000000 doesn't need a million faces made.
+    """
+    if isinstance(die.faces, NumberedFaces):
+        return test(1) and test(die.faces.sides)
+    return all(face.value is not None and test(face.value) for face in die.faces)
+
+
+@core.postfix("!", precedence=Precedence.MODIFIER, arg=Arg.OPTIONAL, **KEEP)
+def explode(ctx: RollContext, operand: Value, at_least: int | None) -> Value:
+    """`3d6!`: each kept die showing its highest face adds another die, which can explode
+    too. `10d10!9`: dice showing 9 or more explode (9-again)."""
+    symbol = "!" if at_least is None else f"!{at_least}"
+    pool = _pool(operand, symbol)
+
+    def explodes(rolled: RolledDie) -> bool:
+        if at_least is None:
+            return rolled.index == len(rolled.die.faces) - 1  # the last face, any die
+        return _value(rolled, symbol) >= at_least
+
+    for die in dict.fromkeys(rolled.die for rolled in pool.kept):
+        if at_least is None:
+            forever = len(die.faces) == 1  # its only face is always its highest
+        else:
+            forever = _every_face(die, lambda value: value >= at_least)
+        if forever:
+            raise RollError(f"{symbol!r} would explode every face of {die.name} forever")
+    dice = list(pool.dice)
+    i = 0
+    while i < len(dice):  # dice added during the loop are checked too: they can explode
+        if dice[i].kept and explodes(dice[i]):
+            dice.extend(ctx.roll(dice[i].die, 1).dice)  # through ctx: limited and recorded
+        i += 1
+    return replace(pool, dice=tuple(dice))
+
+
+def _reroll(ctx: RollContext, operand: Value, at_most: int, symbol: str, *, once: bool) -> Pool:
+    """Replace each kept die showing `at_most` or less with a new roll of the same die:
+    until it shows more, or just once. Replaced dice stay in the pool, dropped."""
+    pool = _pool(operand, symbol)
+    if not once:
+        for die in dict.fromkeys(rolled.die for rolled in pool.kept):
+            if _every_face(die, lambda v: v <= at_most):
+                raise RollError(
+                    f"'{symbol}{at_most}' would reroll every face of {die.name} forever"
+                )
+    dice: list[RolledDie] = []
+    for rolled in pool.dice:
+        while rolled.kept and _value(rolled, symbol) <= at_most:
+            dice.append(rolled.drop(symbol))
+            (rolled,) = ctx.roll(rolled.die, 1).dice
+            if once:
+                break
+        dice.append(rolled)  # the replacement sits right after the die it replaced
+    return replace(pool, dice=tuple(dice))
+
+
+@core.postfix("r", precedence=Precedence.MODIFIER, arg=Arg.REQUIRED, **KEEP)
+def reroll(ctx: RollContext, operand: Value, at_most: int | None) -> Value:
+    """`2d6r1`: reroll each die showing 1, again and again until it doesn't."""
+    assert at_most is not None  # Arg.REQUIRED: the parser guarantees it
+    return _reroll(ctx, operand, at_most, "r", once=False)
+
+
+@core.postfix("ro", precedence=Precedence.MODIFIER, arg=Arg.REQUIRED, **KEEP)
+def reroll_once(ctx: RollContext, operand: Value, at_most: int | None) -> Value:
+    """`2d6ro2`: reroll each die showing 2 or less once, keeping the new roll."""
+    assert at_most is not None
+    return _reroll(ctx, operand, at_most, "ro", once=True)
 
 
 # Success counting

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from astragal.operators import Operator
 
 # Declared first: `type` aliases are evaluated lazily, so the classes can refer to it.
-type Expr = Number | Prefix | Infix | Postfix
+type Expr = Number | Term | Prefix | Infix | Postfix
 
 
 @dataclass(frozen=True)
@@ -24,6 +24,17 @@ class Number:
 
     def __str__(self) -> str:
         return str(self.value)
+
+
+@dataclass(frozen=True)
+class Term:
+    """An operator with no operands, standing alone as a value: `dF`."""
+
+    op: Operator
+    pos: int = field(default=0, compare=False)
+
+    def __str__(self) -> str:
+        return self.op.symbol
 
 
 @dataclass(frozen=True)
@@ -65,6 +76,8 @@ def operators(node: Expr) -> Iterator[Operator]:
     match node:
         case Number():
             pass
+        case Term(op):
+            yield op
         case Prefix(op, operand) | Postfix(op, operand):
             yield from operators(operand)
             yield op

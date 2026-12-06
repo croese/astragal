@@ -11,7 +11,7 @@ from astragal.errors import (
     UnknownNameError,
     UnknownOutcomeError,
 )
-from astragal.operators import Arg, Keeps, Kind, Operator, Precedence
+from astragal.operators import Arg, Keeps, Kind, Operator, Pooled, Precedence
 from astragal.pack import Contract, Pack
 from astragal.record import DieRecord, RollRecord, load_records
 from astragal.result import Outcomes, OutcomeValue, Result
@@ -36,6 +36,7 @@ __all__ = [
     "Outcomes",
     "Pack",
     "PackConflictError",
+    "Pooled",
     "Precedence",
     "RecordFormatError",
     "Result",

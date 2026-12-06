@@ -7,9 +7,19 @@
    (src/astragal/packs/fitd.py).
 """
 
+import re
+
 import pytest
 
-from astragal import FormulaCheckError, Pack, Precedence, Result, Roller, RollError
+from astragal import (
+    FormulaCheckError,
+    FormulaSyntaxError,
+    Pack,
+    Precedence,
+    Result,
+    Roller,
+    RollError,
+)
 from astragal.context import RollContext
 from astragal.packs.fitd import fitd
 from astragal.packs.pbta import pbta
@@ -60,6 +70,34 @@ def test_pbta(faces: tuple[int, int], total: int, tier: str) -> None:
     result = roller(*faces).roll("2d6+1 pbta")
     assert result == total  # counters pass through
     assert result.outcomes["pbta.tier"] == tier
+
+
+@pytest.mark.parametrize(
+    ("faces", "bonus", "tier"),
+    [
+        ((6, 6), 0, "critical"),
+        ((5, 5), 2, "critical"),  # 12 with the stat counts
+        ((5, 5), 1, "strong hit"),
+        ((4, 5), 1, "strong hit"),
+        ((3, 5), 1, "weak hit"),
+        ((1, 2), 1, "miss"),
+    ],
+)
+def test_pbta_advanced(faces: tuple[int, int], bonus: int, tier: str) -> None:
+    result = roller(*faces).roll(f"2d6+{bonus} pbta.adv")
+    assert result == sum(faces) + bonus
+    assert dict(result.outcomes) == {"pbta.tier": tier}
+
+
+def test_pbta_and_pbta_adv_both_set_the_tier() -> None:
+    with pytest.raises(FormulaCheckError, match=r"'pbta\.tier' is already set \(by 'pbta'\)"):
+        Roller([pbta]).parse("2d6 pbta pbta.adv")
+
+
+def test_dotted_keywords_are_whole_words() -> None:
+    assert str(Roller([pbta]).parse("2d6 pbta.adv")) == "(pbta.adv (d 2 6))"
+    with pytest.raises(FormulaSyntaxError, match=r"did you mean 'pbta\.adv'"):
+        Roller([pbta]).parse("2d6 pbta.ad")
 
 
 def test_outcome_keyword_reads_the_whole_formula() -> None:
@@ -218,3 +256,107 @@ def test_fitd_needs_d6s() -> None:
 def test_fitd_needs_dice() -> None:
     with pytest.raises(RollError, match="'fitd' needs dice"):
         Roller([fitd]).roll("3 fitd")
+
+
+def test_fitd_reads_a_joined_pool() -> None:
+    # An assist die joins the pool: 2d6 from the action rating plus 1d6.
+    result = roller(2, 3, 6).roll("(2d6+1d6) fitd")
+    assert result == 6
+    assert result.outcomes["fitd.tier"] == "full success"
+
+
+# FitD resistance rolls
+
+
+@pytest.mark.parametrize(
+    ("formula", "faces", "total", "stress", "crit"),
+    [
+        ("3d6 fitd.resist", (2, 5, 4), 5, 1, False),
+        ("3d6 fitd.resist", (6, 1, 3), 6, 0, False),
+        ("3d6 fitd.resist", (6, 6, 1), 6, -1, True),  # a critical clears 1 stress
+        ("1d6 fitd.resist", (1,), 1, 5, False),
+        ("0d6 fitd.resist", (6, 6), 6, 0, False),  # zero dice: no crit possible
+        ("0d6 fitd.resist", (2, 6), 2, 4, False),  # zero dice: lowest of 2d6
+        ("4d6kl2 fitd.resist", (6, 6, 1, 2), 2, 4, False),  # the dropped 6s don't count
+        ("3d6kh2 fitd.resist", (1, 6, 6), 6, -1, True),
+        ("2d6kl0 fitd.resist", (6, 6, 3, 1), 1, 5, False),  # nothing kept: zero-dice rule
+    ],
+)
+def test_fitd_resist(
+    formula: str, faces: tuple[int, ...], total: int, stress: int, crit: bool
+) -> None:
+    result = roller(*faces).roll(formula)
+    assert result == {"total": total, "fitd.stress": stress}
+    assert dict(result.outcomes) == {"fitd.crit": crit}
+
+
+def test_fitd_resist_record_shows_which_die_counted() -> None:
+    record = roller(2, 5, 4).roll_record("3d6 fitd.resist")
+    assert [(d.face, d.dropped_by) for d in record.dice] == [
+        ("2", "fitd.resist"),
+        ("5", None),
+        ("4", "fitd.resist"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("formula", "message"),
+    [
+        ("3d6 fitd.resist + 1", r"'\+' would discard the outcome 'fitd\.crit'"),
+        (
+            "3d6 fitd fitd.resist",
+            r"'fitd\.resist' would discard the outcomes 'fitd\.crit' and 'fitd\.tier'",
+        ),
+    ],
+)
+def test_fitd_resist_mistakes_are_caught_when_parsing(formula: str, message: str) -> None:
+    with pytest.raises(FormulaCheckError, match=message):
+        Roller([fitd]).parse(formula)
+
+
+@pytest.mark.parametrize(
+    ("formula", "message"),
+    [
+        ("2d8 fitd.resist", "'fitd.resist' reads d6s, like '3d6 fitd.resist'"),
+        ("3 fitd.resist", "'fitd.resist' needs dice, like '3d6 fitd.resist'"),
+    ],
+)
+def test_fitd_resist_roll_errors(formula: str, message: str) -> None:
+    with pytest.raises(RollError, match=re.escape(message)):
+        roller(1, 2).roll(formula)
+
+
+# Every outcome keyword reads only the dice kh and kl kept
+
+
+@pytest.mark.parametrize(
+    ("formula", "faces", "total", "outcomes"),
+    [
+        ("3d6kh2+1 pbta", (1, 5, 6), 12, {"pbta.tier": "strong hit"}),
+        ("3d6kl2+1 pbta", (6, 1, 2), 4, {"pbta.tier": "miss"}),
+        ("3d6kh2+1 pbta.adv", (1, 5, 6), 12, {"pbta.tier": "critical"}),
+        ("3d6kl2+1 pbta.adv", (6, 5, 5), 11, {"pbta.tier": "strong hit"}),
+        ("3d6kh2 fitd", (6, 1, 4), 6, {"fitd.tier": "full success", "fitd.crit": False}),
+        ("3d6kl1 fitd", (6, 6, 4), 4, {"fitd.tier": "partial success", "fitd.crit": False}),
+        ("3d6kh1 fitd.resist", (6, 6, 4), 6, {"fitd.crit": False}),  # one 6 kept: no crit
+        ("3d6kl2 fitd.resist", (6, 3, 4), 4, {"fitd.crit": False}),
+        (
+            "3d6kh2 check",
+            (1, 4, 4),
+            8,
+            {"dice.doubles": True, "dice.boxcars": False, "dice.tier": "pass"},
+        ),
+        (
+            "3d6kl2 check",
+            (4, 6, 4),
+            8,
+            {"dice.doubles": True, "dice.boxcars": False, "dice.tier": "pass"},
+        ),
+    ],
+)
+def test_outcome_keywords_after_keeping(
+    formula: str, faces: tuple[int, ...], total: int, outcomes: dict[str, object]
+) -> None:
+    result = roller(*faces).roll(formula)
+    assert result["total"] == total
+    assert dict(result.outcomes) == outcomes

@@ -12,6 +12,7 @@ class Kind(StrEnum):
     PREFIX = "prefix"  # before one operand: `-x`, `d20`
     INFIX = "infix"  # between two operands: `x + y`, `3d6`
     POSTFIX = "postfix"  # after one operand: `4d6kh3`, `3d6 fitd`
+    TERM = "term"  # no operands, a value on its own: `dF`, one Fate die
 
 
 class Arg(StrEnum):
@@ -44,6 +45,18 @@ class Keeps(StrEnum):
     ALL = "all"  # counters and outcomes pass through: `kh`, outcome keywords
 
 
+class Pooled(StrEnum):
+    """Whether an operator's result is still a pool of dice.
+
+    The checker needs to know because `+` joins two pools (`2dA+1dP`) but adds totals
+    otherwise, so only a pool can be added without a total.
+    """
+
+    NO = "no"  # counters: `*`, `>=`, outcome keywords
+    YES = "yes"  # a pool: `d`, `kh`, `!`, named dice
+    JOIN = "join"  # infix: two pools make one pool, so `requires` applies only otherwise
+
+
 RESERVED_CHARS = frozenset("()")
 
 
@@ -65,6 +78,7 @@ class Operator:
     provides: frozenset[str] | None = None  # counters the result has
     outcomes: frozenset[str] = field(default=frozenset())  # outcome names the result has
     keeps: Keeps = Keeps.NOTHING  # what passes through from operands
+    pooled: Pooled = Pooled.NO  # whether the result is a pool of dice
 
     def __post_init__(self) -> None:
         if not self.symbol:
@@ -82,12 +96,17 @@ class Operator:
             raise ValueError(f"operator {self.symbol!r}: only postfix operators take an arg")
         if self.right_assoc and self.kind is not Kind.INFIX:
             raise ValueError(f"operator {self.symbol!r}: only infix operators have associativity")
+        if self.requires is not None and self.kind is Kind.TERM:
+            raise ValueError(f"term {self.symbol!r} has no operands, so it can't require names")
         for name in (*(self.requires or ()), *(self.provides or ()), *self.outcomes):
             if not is_value_name(name):
                 raise ValueError(f"operator {self.symbol!r}: invalid value name {name!r}")
-        if self.provides is None and (self.outcomes or self.keeps is not Keeps.NOTHING):
+        if self.pooled is Pooled.JOIN and self.kind is not Kind.INFIX:
+            raise ValueError(f"operator {self.symbol!r}: only infix operators join pools")
+        describes_result = self.outcomes or self.keeps is not Keeps.NOTHING
+        if self.provides is None and (describes_result or self.pooled is not Pooled.NO):
             raise ValueError(
-                f"operator {self.symbol!r}: outcomes and keeps describe the result, "
+                f"operator {self.symbol!r}: outcomes, keeps and pooled describe the result, "
                 "so provides must be set too (an empty set is fine)"
             )
         both = (self.provides or frozenset()) & self.outcomes
@@ -99,10 +118,11 @@ class Operator:
 
     @property
     def follows_operand(self) -> bool:
-        """Infix and postfix operators come after an operand; prefix ones start an expression.
+        """Infix and postfix operators come after an operand; prefix operators and terms
+        start an expression.
 
         The parser looks operators up by (symbol, follows_operand), so two operators that
-        agree on both can't coexist: `-` can be prefix and infix, but `!` can't be both
-        infix and postfix.
+        agree on both can't coexist: `-` can be prefix and infix, and `dF` postfix and
+        term, but `!` can't be both infix and postfix, nor `dF` both prefix and term.
         """
-        return self.kind is not Kind.PREFIX
+        return self.kind not in (Kind.PREFIX, Kind.TERM)

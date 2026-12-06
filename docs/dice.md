@@ -118,8 +118,29 @@ It doesn't store the value or the counters:
 
 ## Where dice come from today
 
-Only core's `d` makes dice so far, and it makes numbered ones (`3d6`, `d20`,
-`(1d4)d6`). Dice with other faces arrive with the packs in step 5 (Fate, then Genesys).
-A pack makes its dice available through an operator that rolls them with
-`ctx.roll(die, count)`, the same way core's `d` does, so they count towards the dice
-limit and appear in the roll's record.
+Core's `d` makes numbered dice (`3d6`, `d20`, `(1d4)d6`). A pack makes any other die
+rollable by giving it a name:
+
+```python
+fate.die("F", DF)  # now `4dF`, `dF` and `(1d4)dF` roll it
+```
+
+The shipped Fate pack (`astragal.packs.fate`) does exactly this.
+
+That registers `dF` as two operators: a postfix one for `4dF`, and a *term* (an
+operator with no operands) for a bare `dF`. Both roll through `ctx.roll(die, count)`,
+the same way core's `d` does, so the dice count towards the dice limit and appear in
+the roll's record under the die's own name (`dF` above, or something like
+`genesys.ability`).
+
+- A name is letters and `_`, starting with a letter: `F`, `A`, `ability`, `my_die`. No
+  digits, so a name can never shadow an ordinary `d6`.
+- Several names can roll one die, so a pack can offer `dA` for quick typing and
+  `dability` for clarity.
+- Two loaded packs that use the same name are a `PackConflictError` when the roller is
+  built.
+- A letter operator straight after a named die needs a space: `4dF kh2`. Without it,
+  `dFkh` is read as one (unknown) word.
+
+The Fate, Genesys and other packs in step 5 use this. A pack can also write its own
+operator that calls `ctx.roll` directly, for dice that need special rolling rules.

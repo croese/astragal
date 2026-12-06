@@ -10,9 +10,11 @@ from types import MappingProxyType
 from typing import Protocol, TypedDict, Unpack
 
 from astragal.context import RollContext
+from astragal.dice import Die
 from astragal.errors import RollError
 from astragal.names import is_value_name
-from astragal.operators import Arg, Keeps, Kind, Operator, Precedence
+from astragal.operators import Arg, Keeps, Kind, Operator, Pooled, Precedence
+from astragal.result import TOTAL
 from astragal.rules import Rule, RuleInput, rule_requires
 from astragal.values import Pool, Value, as_result
 
@@ -32,6 +34,10 @@ class PostfixImpl(Protocol):
     def __call__(self, ctx: RollContext, operand: Value, arg: int | None, /) -> Value: ...
 
 
+class TermImpl(Protocol):
+    def __call__(self, ctx: RollContext, /) -> Value: ...
+
+
 class Contract(TypedDict, total=False):
     """What an operator may declare for checking at parse time (all optional).
 
@@ -39,8 +45,9 @@ class Contract(TypedDict, total=False):
     provides: counters the result has, e.g. {"successes"}
     outcomes: outcome names the result has; must start with the pack's name
     keeps:    what passes through from operands (Keeps.NOTHING, COUNTERS or ALL)
+    pooled:   whether the result is still a pool of dice (Pooled.NO, YES or JOIN)
 
-    An operator that declares none of provides/outcomes/keeps has an *unknown* result,
+    An operator that declares none of provides/outcomes/keeps/pooled has an *unknown* result,
     and checks that depend on it are skipped. See check.py.
     """
 
@@ -48,6 +55,7 @@ class Contract(TypedDict, total=False):
     provides: Collection[str]
     outcomes: Collection[str]
     keeps: Keeps
+    pooled: Pooled
 
 
 class Pack:
@@ -63,6 +71,7 @@ class Pack:
         self._prefix: dict[Operator, PrefixImpl] = {}
         self._infix: dict[Operator, InfixImpl] = {}
         self._postfix: dict[Operator, PostfixImpl] = {}
+        self._term: dict[Operator, TermImpl] = {}
         self._sealed = False
 
     def __repr__(self) -> str:
@@ -88,6 +97,10 @@ class Pack:
     @property
     def postfix_impls(self) -> Mapping[Operator, PostfixImpl]:
         return MappingProxyType(self._postfix)
+
+    @property
+    def term_impls(self) -> Mapping[Operator, TermImpl]:
+        return MappingProxyType(self._term)
 
     # Sealing
 
@@ -184,6 +197,64 @@ class Pack:
 
         return register
 
+    def term[F: TermImpl](self, symbol: str, **contract: Unpack[Contract]) -> Callable[[F], F]:
+        """Register an operator that stands alone as a value, with no operands: `dF`.
+
+        The function gets only the roll context::
+
+            @pack.term("dF", provides={"total"})  # one Fate die
+            def one_fate_die(ctx: RollContext) -> Value:
+                return ctx.roll(FATE, 1)
+
+        A term has no operands, so it has no precedence, and can't declare `requires`.
+        A symbol can be a term and a postfix operator (`dF` and `4dF`), but not a term and
+        a prefix operator, since both start an expression. `Pack.die` registers both forms.
+        """
+        # Never consulted, since a term has no operands to bind; Operator needs some value.
+        op = self._operator(symbol, Kind.TERM, Precedence.DICE, contract)
+
+        def register(func: F) -> F:
+            self._claim(op)
+            self._term[op] = func
+            return func
+
+        return register
+
+    def die(self, name: str, die: Die) -> None:
+        """Make `die` rollable as `d<name>`, like an ordinary die: `4dF`, `dF`, `(1d4)dF`.
+
+            fate.die("F", Die("dF", faces))
+
+        `name` is what people type, so it's usually short; it must be letters and `_`,
+        starting with a letter (no digits: `4dF2` would be ambiguous). Several names can
+        roll the same die (`A` and `ability`). Records show the die's own name (`die.name`).
+        Two loaded packs with the same die name clash when the roller is built.
+        """
+        if not name or not name[0].isalpha() or not all(c.isalpha() or c == "_" for c in name):
+            raise ValueError(
+                f"die name must be letters and '_', starting with a letter, got {name!r}"
+            )
+        symbol = f"d{name}"
+        counters = die.counter_names  # what a pool of this die adds up to
+
+        def roll_many(ctx: RollContext, count: Value, arg: int | None) -> Value:
+            return ctx.roll(die, _dice_count(count, symbol))
+
+        def roll_one(ctx: RollContext) -> Value:
+            return ctx.roll(die, 1)
+
+        roll_many.__qualname__ = roll_many.__name__ = f"roll_d{name}"
+        roll_one.__qualname__ = roll_one.__name__ = f"roll_one_d{name}"
+        # DICE, like core's `d`: `2*4dF` is `2*(4dF)`, and `4dFkh2` keeps from the 4.
+        self.postfix(
+            symbol,
+            precedence=Precedence.DICE,
+            requires={TOTAL},
+            provides=counters,
+            pooled=Pooled.YES,
+        )(roll_many)
+        self.term(symbol, provides=counters, pooled=Pooled.YES)(roll_one)
+
     def outcome(
         self,
         keyword: str,
@@ -279,7 +350,7 @@ class Pack:
                     f"outcome names in pack {self.name!r} must look like "
                     f"'{self.name}.something', got {name!r}"
                 )
-        declares_result = contract.keys() & {"provides", "outcomes", "keeps"}
+        declares_result = contract.keys() & {"provides", "outcomes", "keeps", "pooled"}
         return Operator(
             symbol=symbol,
             kind=kind,
@@ -291,6 +362,7 @@ class Pack:
             provides=frozenset(contract.get("provides", ())) if declares_result else None,
             outcomes=outcomes,
             keeps=contract.get("keeps", Keeps.NOTHING),
+            pooled=contract.get("pooled", Pooled.NO),
         )
 
     def _claim(self, op: Operator) -> None:
@@ -304,3 +376,13 @@ class Pack:
                     f"{existing.symbol!r}; it can't also have a {op.kind} one"
                 )
         self._order.append(op)
+
+
+def _dice_count(value: Value, symbol: str) -> int:
+    """How many dice `4dF` rolls: the total of the value on its left."""
+    result = as_result(value)
+    if result.outcomes:
+        raise RollError(f"{symbol!r} would discard the outcomes of its dice count")
+    if TOTAL not in result:
+        raise RollError(f"the number of dice for {symbol!r} must be a number, but got {result}")
+    return result[TOTAL]

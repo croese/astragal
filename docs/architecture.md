@@ -19,16 +19,16 @@ flowchart TB
     end
 
     subgraph plugins["Plugins"]
-        core["packs/core.py<br/>the core pack: + - * / d kh kl >= <="]
-        shipped["packs/pbta.py, packs/fitd.py<br/>SHIPPED catalog in packs/__init__.py"]
-        pack["pack.py<br/>Pack, @prefix / @infix / @postfix,<br/>outcome(), PrefixImpl / InfixImpl / PostfixImpl"]
+        core["packs/core.py<br/>the core pack: + - * / d kh kl ! r ro >= <="]
+        shipped["packs/pbta.py, fitd.py, fate.py,<br/>cofd.py, sr.py<br/>SHIPPED catalog in packs/__init__.py"]
+        pack["pack.py<br/>Pack, @prefix / @infix / @postfix / @term,<br/>outcome(), die(), PrefixImpl / … / TermImpl"]
     end
 
     subgraph parsing["Parsing: string to tree"]
         check["check.py<br/>check(): requires / provides"]
         parser["parser.py<br/>Parser (Pratt)"]
         lexer["lexer.py<br/>Lexer, Token"]
-        tree["tree.py<br/>Number, Prefix, Infix, Postfix"]
+        tree["tree.py<br/>Number, Term, Prefix, Infix, Postfix"]
     end
 
     subgraph rolling["Rolling: tree to result"]
@@ -49,7 +49,7 @@ flowchart TB
     end
 
     subgraph foundation["Foundation: imports nothing from astragal"]
-        operators["operators.py<br/>Operator, Kind, Arg, Precedence, Keeps"]
+        operators["operators.py<br/>Operator, Kind, Arg, Precedence, Keeps, Pooled"]
         names["names.py<br/>is_value_name"]
         version["version.py<br/>__version__, from package metadata"]
         errors["errors.py"]
@@ -187,8 +187,8 @@ jobs at once, and skipping it breaks all three:
    the roll can be repeated and verified. A die from Python's `random` would come out
    different on replay, and `verify` would report the roll as not matching.
 2. **Limited**: it counts towards `max_dice` and raises `RollError` *before* rolling if
-   the limit would be passed. That's what stops `999999999d6`, or a `1d1!` that would
-   explode forever, from running away.
+   the limit would be passed. That's what stops `999999999d6`, or a long chain of
+   exploding dice, from running away.
 3. **Recorded**: the die gets a serial and a slot in the trace, so it appears in the
    record, even if it's later dropped or only used as a number (the d4 in `(1d4)d6`).
 
@@ -196,9 +196,10 @@ Calling `ctx.rng.randbelow` directly would keep the roll reproducible but skip t
 limit and the record, so don't. An operator never needs the context for anything
 else: values come in as arguments and go out as the return value.
 
-[`tests/test_example_pack.py`](../tests/test_example_pack.py) has worked examples: an
-`adv` operator that rolls a second die through `ctx.roll`, and exploding dice (`!`)
-that keep calling `ctx.roll` until the dice limit stops `1d1!`.
+Worked examples: core's exploding and rerolling operators (`!`, `r`, `ro` in
+[`packs/core.py`](../src/astragal/packs/core.py)) roll each new die through `ctx.roll`,
+and [`tests/test_example_pack.py`](../tests/test_example_pack.py) has an `adv` operator
+that rolls a second die the same way.
 
 ### How each die's final state reaches the record
 
@@ -274,7 +275,7 @@ flowchart LR
 | `Outcomes` | Named interpret values (`pbta.tier`: `"weak hit"`, `sr.glitch`: `True`). Never summed; separate from counters. | result.py | by outcome operators (step 3) |
 | `Value` | `Pool \| Result`: what flows between operator functions. | values.py | n/a (a type) |
 | `Rule` | Any callable `(RuleInput) -> outcome value or None`. None means "doesn't apply". | rules.py | by pack authors, or `range_table` / `first_match` |
-| `Contract` | The optional `requires` / `provides` / `outcomes` / `keeps` declarations on an operator. | pack.py (stored on `Operator`) | by pack authors |
+| `Contract` | The optional `requires` / `provides` / `outcomes` / `keeps` / `pooled` declarations on an operator. | pack.py (stored on `Operator`) | by pack authors |
 | `Shape` | What the checker knows a value will carry (counter and outcome names), or unknown. | check.py | per tree node, at parse time |
 | `RuleInput` | What a rule reads: a `Result` (counters, outcomes, int-like) plus the dice behind it. | rules.py | when an outcome operator runs a rule |
 | `RollRecord` | Formula, result, every die in its final state, the seed and generator, and the library and pack versions. Plain data: saves to and loads from JSON (`astragal-record/1`). | record.py | per `roll_record()` |

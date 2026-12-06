@@ -2,6 +2,7 @@ import pytest
 
 from astragal import FormulaSyntaxError, Pack, PackConflictError, Precedence, Roller
 from astragal.context import RollContext
+from astragal.packs import SHIPPED
 from astragal.packs.core import core
 from astragal.packs.pbta import pbta
 from astragal.parser import Parser
@@ -85,8 +86,15 @@ def test_hint_names_the_unloaded_pack() -> None:
 
 
 def test_hint_suggests_close_matches_in_unloaded_packs() -> None:
-    assert parse_error(Roller(), "2d6+1 pbat") == (
-        "unknown operator 'pbat', did you mean 'pbta' (in the 'pbta' pack, not loaded)?"
+    # Other close names may follow as more packs ship; the closest comes first.
+    assert parse_error(Roller(), "2d6+1 pbat").startswith(
+        "unknown operator 'pbat', did you mean 'pbta' (in the 'pbta' pack, not loaded)"
+    )
+
+
+def test_hint_finds_named_dice_in_unloaded_packs() -> None:
+    assert parse_error(Roller(), "4dF+1") == (
+        "unknown operator 'dF', which is in the 'fate' pack (not loaded)"
     )
 
 
@@ -107,7 +115,8 @@ def test_hint_is_worked_out_once() -> None:
     assert roller._unloaded is None  # nothing loaded until an error needs it
     first = roller._unloaded_operators()
     assert roller._unloaded_operators() is first
-    assert first == {"pbta": "pbta", "fitd": "fitd"}
+    assert set(first.values()) == set(SHIPPED)  # every shipped pack's operators
+    assert first["pbta.adv"] == "pbta"
 
 
 def test_bare_parser_has_no_pack_hints() -> None:

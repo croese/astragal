@@ -7,6 +7,7 @@ from astragal import (
     FormulaSyntaxError,
     Keeps,
     Pack,
+    Pooled,
     Precedence,
     Roller,
 )
@@ -66,6 +67,17 @@ ROLLER = Roller([pbta, loose])
             10,
         ),
         ("2d6 pbta pbta", "'pbta.tier' is already set (by 'pbta')", 9),
+        # `+` joins two pools without totals, but these aren't both pools.
+        (
+            "(4d6>=5)+(2d6>=5)",
+            "'+' needs 'total', but its left side (from '>=') has only 'successes'",
+            8,
+        ),
+        (
+            "(4d6>=5)+2d6",
+            "'+' needs 'total', but its left side (from '>=') has only 'successes'",
+            8,
+        ),
     ],
 )
 def test_mistakes_are_caught_when_parsing(formula: str, message: str, position: int) -> None:
@@ -99,6 +111,9 @@ def test_caret_points_at_the_operator() -> None:
         "4d6kh3 pbta",  # kh passes total through to pbta
         "(4d6>=5)same+1",  # `same` declares nothing: unknown, so `+` isn't checked
         "(2d6 pbta)same",
+        "(2d6+1d8)kh1",
+        "(2d6+1d8)>=8",
+        "(2d6+1d8)kh1+2",
     ],
 )
 def test_valid_formulas_pass(formula: str) -> None:
@@ -124,6 +139,10 @@ def shape_of(formula: str) -> Shape | None:
 
 def test_shapes() -> None:
     assert shape_of("3") == Shape(frozenset({"total"}), frozenset(), "a number")
+    assert shape_of("4d6") == Shape(frozenset({"total"}), frozenset(), "'d'", pool=True)
+    assert shape_of("4d6kh3") == Shape(frozenset({"total"}), frozenset(), "'kh'", pool=True)
+    assert shape_of("2d6+1d8") == Shape(frozenset({"total"}), frozenset(), "'+'", pool=True)
+    assert shape_of("2d6+1") == Shape(frozenset({"total"}), frozenset(), "'+'")
     assert shape_of("4d6>=5") == Shape(frozenset({"successes"}), frozenset(), "'>='")
     assert shape_of("2d6 pbta") == Shape(frozenset({"total"}), frozenset({"pbta.tier"}), "'pbta'")
     assert shape_of("2d6 same") is None
@@ -143,6 +162,10 @@ def test_operator_contract_validation() -> None:
         op(outcomes=frozenset({"p.x"}))
     with pytest.raises(ValueError, match="provides must be set too"):
         op(keeps=Keeps.ALL)
+    with pytest.raises(ValueError, match="provides must be set too"):
+        op(pooled=Pooled.YES)
+    with pytest.raises(ValueError, match="only infix operators join pools"):
+        op(provides=frozenset(), pooled=Pooled.JOIN)
     with pytest.raises(ValueError, match="invalid value name 'bad name'"):
         op(requires=frozenset({"bad name"}))
     with pytest.raises(ValueError, match=r"'p\.x' can't be both"):
@@ -203,10 +226,12 @@ def test_outcome_rules_may_read_earlier_outcomes() -> None:
 def test_core_contracts() -> None:
     by_symbol = {(o.symbol, o.kind): o for o in core.operators}
     plus = by_symbol["+", Kind.INFIX]
-    assert (plus.requires, plus.provides, plus.keeps) == (
+    assert (plus.requires, plus.provides, plus.keeps, plus.pooled) == (
         frozenset({"total"}),
-        frozenset({"total"}),
+        frozenset(),  # joined symbol pools have no total; arithmetic keeps both sides'
         Keeps.COUNTERS,
+        Pooled.JOIN,
     )
+    assert by_symbol["d", Kind.INFIX].pooled is Pooled.YES
     assert by_symbol["kh", Kind.POSTFIX].keeps is Keeps.ALL
     assert by_symbol[">=", Kind.INFIX].provides == frozenset({"successes"})

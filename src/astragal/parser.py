@@ -20,7 +20,7 @@ from collections.abc import Callable, Iterable, Mapping
 from astragal.errors import FormulaSyntaxError, PackConflictError
 from astragal.lexer import Lexer, Token, TokenKind
 from astragal.operators import Arg, Kind, Operator
-from astragal.tree import Expr, Infix, Number, Postfix, Prefix
+from astragal.tree import Expr, Infix, Number, Postfix, Prefix, Term
 
 # Formulas can come from untrusted users, so bound what one can make the parser do.
 MAX_NUMBER_DIGITS = 15  # below 2**53, so values survive JSON and JavaScript unchanged
@@ -42,7 +42,7 @@ class Parser:
         """`unloaded`, if given, returns {symbol: pack name} for operators in packs that
         exist but aren't loaded. It's only called to improve an error message."""
         self._unloaded = unloaded
-        # Operators that start an expression (prefix) and those that follow one
+        # Operators that start an expression (prefix, term) and those that follow one
         # (infix, postfix) live in separate tables, so `-` can be in both.
         self.starts: dict[str, Operator] = {}
         self.follows: dict[str, Operator] = {}
@@ -122,7 +122,7 @@ class _Parse:
         return left
 
     def _operand(self) -> Expr:
-        """What can start an expression: a number, a group, or a prefix operator."""
+        """What can start an expression: a number, a group, a term or a prefix operator."""
         token = self._advance()
         if token.kind is TokenKind.NUMBER:
             if len(token.text) > MAX_NUMBER_DIGITS:
@@ -136,6 +136,8 @@ class _Parse:
             return inner
         if token.kind is TokenKind.OP and token.text in self.parser.starts:
             op = self.parser.starts[token.text]
+            if op.kind is Kind.TERM:
+                return Term(op, pos=token.start)
             return Prefix(op, self._expression(op.precedence), pos=token.start)
         raise self._unexpected(token)
 

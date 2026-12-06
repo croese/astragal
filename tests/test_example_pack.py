@@ -3,17 +3,13 @@
 This file doubles as documentation for plugin authors. The pack adds:
 
     adv d20             prefix   roll the die twice, keep the higher (advantage)
-    3d6!                postfix  each die showing its highest face adds another die
+    2d6 doubles         postfix  adds demo.doubles: 1 if two kept dice match
     1d20+5 vs 1d20+3    infix    an opposed roll: the margin, and who won
 
 Everything an operator needs comes in through its arguments: the roll context (for
 rolling more dice) and the values of its operands. Values are either a `Pool` (dice that
 are still dice) or a `Result` (counters); `as_result` turns a pool into counters.
 """
-
-from dataclasses import replace
-
-import pytest
 
 from astragal import Pack, Precedence, Result, Roller, RollError
 from astragal.context import RollContext
@@ -39,21 +35,17 @@ def advantage(ctx: RollContext, operand: Value) -> Value:
     return Pool((rolled, again.drop("adv")), operand.rolled_from)
 
 
-# Postfix with no argument: `3d6!`. Precedence MODIFIER (like kh) applies it to the whole
-# dice term, so `3d6!+1` is `(3d6!) + 1`.
-@demo.postfix("!", precedence=Precedence.MODIFIER)
-def explode(ctx: RollContext, operand: Value, arg: int | None) -> Value:
+# Postfix with no argument: `2d6 doubles`. Precedence MODIFIER (like kh) applies it to the
+# dice term, so `2d6 doubles + 1` is `(2d6 doubles) + 1`.
+@demo.postfix("doubles", precedence=Precedence.MODIFIER)
+def doubles(ctx: RollContext, operand: Value, arg: int | None) -> Value:
     if not isinstance(operand, Pool):
-        raise RollError("'!' needs dice on its left")
-    dice = list(operand.dice)
-    i = 0
-    while i < len(dice):  # dice added during the loop are checked too: they can explode
-        rolled = dice[i]
-        if rolled.kept and rolled.index == len(rolled.die.faces) - 1:
-            # `1d1!` would explode forever; ctx.roll raises RollError at the dice limit.
-            dice.extend(ctx.roll(rolled.die, 1).dice)
-        i += 1
-    return replace(operand, dice=tuple(dice))  # keeps operand's other fields
+        raise RollError("'doubles' needs dice on its left")
+    faces = [rolled.index for rolled in operand.kept]
+    # The pool's own counters, plus one of ours. Pack counters start with the pack's name.
+    counters = dict(operand.to_result())
+    counters["demo.doubles"] = 1 if len(faces) != len(set(faces)) else 0
+    return Result(counters)
 
 
 # Infix: `1d20+5 vs 1d20+3`. Precedence just below SUM, so each side's arithmetic
@@ -76,14 +68,11 @@ def test_advantage_keeps_the_higher_die() -> None:
     assert roller(15, 7).roll("adv d20+5") == 20
 
 
-def test_explode_adds_dice_for_max_faces() -> None:
-    # 6 explodes into a 6, which explodes into a 2: 6 + 6 + 2 + 3 = 17
-    assert roller(6, 3, 6, 2).roll("2d6!") == 17
-
-
-def test_explode_hits_the_dice_limit_instead_of_looping() -> None:
-    with pytest.raises(RollError, match="more than 1000 dice"):
-        Roller([demo]).roll("1d1!")
+def test_doubles_adds_a_counter() -> None:
+    assert roller(3, 3).roll("2d6 doubles") == {"total": 6, "demo.doubles": 1}
+    assert roller(3, 4).roll("2d6 doubles") == {"total": 7, "demo.doubles": 0}
+    # Arithmetic keeps other counters, so the bonus applies and doubles survives.
+    assert roller(3, 3).roll("2d6 doubles + 1") == {"total": 7, "demo.doubles": 1}
 
 
 def test_versus_reports_margin_and_winner() -> None:
@@ -93,6 +82,6 @@ def test_versus_reports_margin_and_winner() -> None:
 
 
 def test_all_three_together() -> None:
-    # (adv d20: 4 and 17 -> 17) + 2  vs  (2d6!: 6, 1, then 6 explodes into 3 -> 10)
-    result = roller(4, 17, 6, 1, 3).roll("adv d20 + 2 vs 2d6!")
-    assert dict(result) == {"total": 9, "demo.won": 1}
+    # (adv d20: 4 and 17 -> 17) + 2  vs  (2d6 doubles: 6 and 1 -> 7)
+    result = roller(4, 17, 6, 1).roll("adv d20 + 2 vs 2d6 doubles")
+    assert dict(result) == {"total": 12, "demo.won": 1}

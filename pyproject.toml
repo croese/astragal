@@ -1,6 +1,6 @@
 [project]
 name = "astragal"
-version = "0.0.1"
+version = "0.1.0"
 description = "Dice rolling with an extensible formula grammar, game-system packs and verifiable roll records"
 readme = "README.md"
 license = "MIT"
@@ -10,6 +10,25 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = []
+keywords = ["dice", "dice-roller", "rpg", "ttrpg", "tabletop", "pbta", "blades-in-the-dark", "fate"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Games/Entertainment :: Role-Playing",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/croese/astragal"
+Documentation = "https://github.com/croese/astragal/tree/main/docs"
+Issues = "https://github.com/croese/astragal/issues"
+Changelog = "https://github.com/croese/astragal/blob/main/CHANGELOG.md"
 
 [project.scripts]
 astragal = "astragal.__main__:main"
@@ -17,6 +36,10 @@ astragal = "astragal.__main__:main"
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# The sdist also carries the tests, docs and changelog, so it can be checked on its own.
+source-include = ["tests/**", "docs/**", "CHANGELOG.md"]
 
 [dependency-groups]
 dev = [

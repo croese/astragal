@@ -3,7 +3,7 @@
 What changed in each release of astragal. Until 1.0, a minor version (0.2, 0.3, ...)
 may change the Python API or the command's options; each entry says what to update.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-06)
 
 The first release meant for use.
 

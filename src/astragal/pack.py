@@ -11,7 +11,7 @@ from typing import Protocol, TypedDict, Unpack
 
 from astragal.context import RollContext
 from astragal.dice import Die
-from astragal.errors import RollError
+from astragal.errors import RollError, UnknownNameError
 from astragal.names import is_value_name
 from astragal.operators import Arg, Keeps, Kind, Operator, Pooled, Precedence
 from astragal.result import TOTAL
@@ -305,7 +305,12 @@ class Pack:
                 if name in result.outcomes:
                     raise RollError(f"{name!r} is already set; is {keyword!r} used twice?")
                 roll = RuleInput(dict(result), outcomes=dict(result.outcomes), dice=dice)
-                value = rule(roll)
+                try:
+                    value = rule(roll)
+                except UnknownNameError as error:
+                    # The formula doesn't fit the keyword (`3dW pbta`): a roll error, not a
+                    # crash. Rules that declare `requires` are caught when parsing instead.
+                    raise RollError(f"{keyword!r} can't read this roll: {error}") from None
                 if value is None:
                     if name in may_be_unset:
                         continue

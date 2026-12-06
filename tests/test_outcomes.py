@@ -137,6 +137,15 @@ def test_required_outcome_missing_is_an_error() -> None:
         Roller([gappy], rng=FixedRng.faces(1, 1)).roll("2d6 hi")
 
 
+def test_rule_reading_a_missing_counter_is_a_roll_error() -> None:
+    # The lambda doesn't declare what it reads, so the keyword can't be checked when
+    # parsing; rolling it on dice without a total must still be a RollError, not a crash.
+    loose = Pack("loose_rule")
+    loose.outcome("hi", rules={"loose_rule.high": lambda roll: roll["total"] >= 10})
+    with pytest.raises(RollError, match="'hi' can't read this roll: result has no counter 'total'"):
+        Roller([loose], rng=FixedRng.faces(5)).roll("1d6>=3 hi")
+
+
 def test_same_outcome_twice_is_caught_when_parsing() -> None:
     with pytest.raises(FormulaCheckError, match=r"'pbta\.tier' is already set \(by 'pbta'\)"):
         Roller([pbta]).parse("2d6 pbta pbta")

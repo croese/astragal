@@ -145,6 +145,7 @@ formula string
 ## Known gaps
 
 - **Pool operators don't check for a pool at parse time.** `(2d6+1)kh1` fails only when rolled ("'kh' needs dice on its left"), though the checker now knows whether a value is a pool (the `pooled` contract key). A contract key saying "the operand must be a pool" (for `kh`, `kl`, `!`, `r`, `ro`, `>=`, `<=` and pool-reading packs like FitD) would move these to parse time. Found in step 5, piece 2.
+- **A plain function can't declare what it reads.** `pack.outcome` checks a keyword when parsing only if every rule declares `requires`; `range_table` and `first_match` do, but a function needs a class with a `requires` attribute to pass strict mypy (see packs.md). A small decorator (`@reads("total")`) would make that easier. Found while writing the pack guide in step 5, piece 8.
 
 ## Tooling
 
@@ -168,4 +169,4 @@ formula string
 2. Arbitrary-face dice + named-counter results, plus a small example CLI app (`python -m astragal "4d6kh3"`) that grows with each later step and tries out the public API
 3. Outcome tiers (interpret stage, `range_table`, callable rules)
 4. Reproducible records (seeded RNG, record format, `verify`)
-5. Packs: PbtA and FitD (simple, test the tier design) → Fate → Chronicles of Darkness and Shadowrun 5e → Genesys → The Wildsea. First versions of PbtA and FitD already ship from step 3 (`astragal.packs.pbta`, `astragal.packs.fitd`), so step 5 polishes them (PbtA's 12+ advanced tier, FitD resistance rolls) before moving on. Pack keywords beyond the pack's own name are dotted (`pbta.adv`, `fitd.resist`). The planned Python helpers like `fitd.action(n)` were dropped: a formula string is the API, and records and `verify` need one anyway. Step 5 first adds the core pieces the packs need (exploding and rerolling, named dice, `+` joining pools) and ends with a guide for pack authors.
+5. Packs: PbtA and FitD (simple, test the tier design) → Fate → Chronicles of Darkness and Shadowrun 5e → Genesys → The Wildsea. First versions of PbtA and FitD already ship from step 3 (`astragal.packs.pbta`, `astragal.packs.fitd`), so step 5 polishes them (PbtA's 12+ advanced tier, FitD resistance rolls) before moving on. Pack keywords beyond the pack's own name are dotted (`pbta.adv`, `fitd.resist`). The planned Python helpers like `fitd.action(n)` were dropped: a formula string is the API, and records and `verify` need one anyway. Step 5 first adds the core pieces the packs need (exploding and rerolling, named dice, `+` joining pools) and ends with a guide for pack authors ([packs.md](packs.md)).

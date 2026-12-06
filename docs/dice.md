@@ -125,7 +125,8 @@ rollable by giving it a name:
 fate.die("F", DF)  # now `4dF`, `dF` and `(1d4)dF` roll it
 ```
 
-The shipped Fate pack (`astragal.packs.fate`) does exactly this.
+The shipped Fate pack (`astragal.packs.fate`) does exactly this, and
+[packs.md](packs.md#a-die-of-your-own) shows how to add a die to a pack of your own.
 
 That registers `dF` as two operators: a postfix one for `4dF`, and a *term* (an
 operator with no operands) for a bare `dF`. Both roll through `ctx.roll(die, count)`,

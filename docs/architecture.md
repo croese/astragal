@@ -1,9 +1,9 @@
 # astragal — architecture
 
-How the modules fit together, as of build step 4. [design.md](design.md)
+How the modules fit together, as of build step 5. [design.md](design.md)
 says *why*; this says *where*. Update it when the structure changes. For how seeds become
 dice, see [randomness.md](randomness.md); for what a die and its faces are, see
-[dice.md](dice.md).
+[dice.md](dice.md); for writing a pack of your own, see [packs.md](packs.md).
 
 ## 1. The layers
 
@@ -289,7 +289,8 @@ flowchart LR
 |---|---|---|
 | parse | `lexer.py`, `parser.py` → `tree.py` | done (step 1) |
 | roll | `evaluate.py`, `context.py`, operator functions in packs | done (step 2) |
-| aggregate | `Pool.to_result()` (sum counters); `>=`/`<=` count successes | basic; cancellation rules come with packs |
+| aggregate | `Pool.to_result()` (sum counters); `>=`/`<=` count successes; packs read pools their own way | done (step 5): highest die (FitD, Wildsea), counted successes (CofD, Shadowrun), cancelling symbols (Genesys) |
 | interpret | `Result.outcomes`, `rules.py`, `Pack.outcome` | done (step 3) |
 | record | `RollRecord`, `DieRecord`, `load_records`, `HashRng`, `verify` | done (step 4); the CLI saves records (`--json`) and checks them (`--verify`) |
-| `requires` / `provides` checks | `check.py`, contracts on `Operator` | done (step 3): `(4d6>=5)+1` and `3d6 fitd + 2` fail when parsed; undeclared operators are unchecked |
+| `requires` / `provides` checks | `check.py`, contracts on `Operator` | done (step 3): `(4d6>=5)+1` and `3d6 fitd + 2` fail when parsed; undeclared operators are unchecked. Step 5 added `pooled`, so `+` can join pools of symbol dice |
+| packs | `packs/` (seven shipped), the guide in [packs.md](packs.md) | done (step 5) |

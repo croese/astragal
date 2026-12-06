@@ -21,5 +21,24 @@ class FormulaSyntaxError(ValueError):
         return f"{self.message}\n  {self.formula}\n  {' ' * self.position}^"
 
 
+class UnknownCounterError(KeyError):
+    """A result was asked for a counter it doesn't have."""
+
+    def __init__(self, name: str, available: list[str]) -> None:
+        super().__init__(name)
+        self.name = name
+        self.available = available
+
+    def __str__(self) -> str:
+        # KeyError's own __str__ shows repr(args[0]); give a readable message instead.
+        names = ", ".join(repr(n) for n in self.available) or "none"
+        return f"result has no counter {self.name!r} (it has: {names})"
+
+
+class RollError(ValueError):
+    """A formula parsed but can't be rolled: a 0-sided die, too many dice, `/ 0`, `kh`
+    applied to a number instead of dice, and so on."""
+
+
 class PackConflictError(ValueError):
     """Packs loaded into one roller define clashing syntax. Raised when the roller is built."""

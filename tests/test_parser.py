@@ -1,21 +1,29 @@
 import pytest
 
-from astragal import Arg, FormulaSyntaxError, Kind, Pack, Precedence, Roller
+from astragal import Arg, FormulaSyntaxError, Pack, Precedence, Roller
+from astragal.context import RollContext
 from astragal.tree import Postfix
+from astragal.values import Value
 
 
 def parse(formula: str, *packs: Pack) -> str:
     return str(Roller(packs).parse(formula))
 
 
+def first(ctx: RollContext, left: Value, right: Value) -> Value:
+    return left
+
+
+def same_post(ctx: RollContext, operand: Value, arg: int | None) -> Value:
+    return operand
+
+
 def extras() -> Pack:
     """A test pack with an outcome reader, a right-associative infix and a required arg."""
     pack = Pack("extra")
-    pack.operator("fitd", kind=Kind.POSTFIX, precedence=Precedence.OUTCOME)(lambda: None)
-    pack.operator("^", kind=Kind.INFIX, precedence=35, right_assoc=True)(lambda: None)
-    pack.operator("x", kind=Kind.POSTFIX, precedence=Precedence.MODIFIER, arg=Arg.REQUIRED)(
-        lambda: None
-    )
+    pack.postfix("fitd", precedence=Precedence.OUTCOME)(same_post)
+    pack.infix("^", precedence=35, right_assoc=True)(first)
+    pack.postfix("x", precedence=Precedence.MODIFIER, arg=Arg.REQUIRED)(same_post)
     return pack
 
 
@@ -37,6 +45,9 @@ def extras() -> Pack:
         ("2d20kl1*2", "(* (kl (d 2 20) 1) 2)"),
         ("3d6kh2kl1", "(kl (kh (d 3 6) 2) 1)"),
         ("(1+2)d6", "(d (+ 1 2) 6)"),
+        ("8d10>=8", "(>= (d 8 10) 8)"),
+        ("4d6kh3>=5", "(>= (kh (d 4 6) 3) 5)"),
+        ("2d6<=3+1", "(+ (<= (d 2 6) 3) 1)"),
         (" 3 d 6 ", "(d 3 6)"),
         ("((3))", "3"),
     ],
@@ -79,6 +90,7 @@ def test_nodes_record_their_pack() -> None:
         ("4d6kj3", "unknown operator 'kj', did you mean 'kl' or 'kh'?", 3),
         ("3d6#", "unexpected character '#'", 3),
         ("1" + "0" * 15, "number is too long (at most 15 digits)", 0),
+        ("1+" * 250 + "1", "formula is too long (at most 500 characters)", 500),
     ],
 )
 def test_syntax_errors(formula: str, message: str, position: int) -> None:
@@ -93,7 +105,13 @@ def test_required_arg_missing() -> None:
         Roller([extras()]).parse("4d6x+1")
 
 
-@pytest.mark.parametrize("formula", ["(" * 500 + "1" + ")" * 500, "-" * 500 + "1"])
+@pytest.mark.parametrize("formula", ["(" * 150 + "1" + ")" * 150, "-" * 150 + "1"])
 def test_deep_nesting_is_a_syntax_error(formula: str) -> None:
     with pytest.raises(FormulaSyntaxError, match="nested too deeply"):
         Roller().parse(formula)
+
+
+def test_long_chain_within_limit_parses() -> None:
+    # 499 characters, ~250 levels deep: fine for str() and the evaluator's recursion.
+    tree = Roller().parse("1+" * 249 + "1")
+    assert str(tree).count("+") == 249

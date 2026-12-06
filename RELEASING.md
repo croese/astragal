@@ -44,6 +44,21 @@ run, bump the version first, for example to `0.1.0rc2`.
 
 ## Making a release
 
+0. **Pending decision, for the first release meant for people to try:** add a
+   command so installs get it on their PATH. Today the CLI only runs as
+   `python -m astragal`. Wait until it shows something distinctive (outcomes
+   from step 3, or packs from step 5), because the command's name, flags and
+   output format become a public interface once released. Before adding it,
+   decide whether `--seed` and the output format are stable, and choose the
+   name (`astragal`, or something shorter like `roll` that's more likely to
+   clash with other tools). Then add to `pyproject.toml`:
+
+   ```toml
+   [project.scripts]
+   astragal = "astragal.__main__:main"
+   ```
+
+   Remove this item once done.
 1. Update `version` in `pyproject.toml`, then commit and push.
 2. On GitHub, create a release with the tag `v<version>`, for example `v0.1.0`.
 3. Publishing the release runs the workflow. It checks that the tag matches the

@@ -25,6 +25,9 @@ from astragal.tree import Expr, Infix, Number, Postfix, Prefix
 # Formulas can come from untrusted users, so bound what one can make the parser do.
 MAX_NUMBER_DIGITS = 15  # below 2**53, so values survive JSON and JavaScript unchanged
 MAX_DEPTH = 100  # nesting of parentheses and prefix operators; stops RecursionError
+# Chains like `1+1+1+...` build a deep tree without nesting, and the evaluator, str() and
+# == all recurse through it. Capping the length caps that depth too (at about 250).
+MAX_FORMULA_LENGTH = 500
 
 
 class Parser:
@@ -48,6 +51,12 @@ class Parser:
         self._lexer = Lexer(self.symbols)
 
     def parse(self, formula: str) -> Expr:
+        if len(formula) > MAX_FORMULA_LENGTH:
+            raise FormulaSyntaxError(
+                f"formula is too long (at most {MAX_FORMULA_LENGTH} characters)",
+                formula,
+                MAX_FORMULA_LENGTH,
+            )
         return _Parse(self, formula).run()
 
 

@@ -46,6 +46,8 @@ formula string
 - Each face contributes to one or more counters, and aggregation adds them up (like `collections.Counter`).
 - Cancellation (Genesys success/failure, WoD 1s cancelling successes) is an aggregation rule applied after summing.
 - **Plain integer results must stay the easy case**: `1d20+5` should give something that acts like an int, without unpacking a dict.
+  - A result is a read-only mapping of counters. When it has a `total`, it also supports `int(r)`, comparisons (`r >= 15`, `r == 13`), formatting and use as an index. It deliberately has no arithmetic: `r + 1` is a `TypeError` (write `int(r) + 1`), so a result is never silently turned into a bare int that has lost its other counters and its record. `int()` on a result without a `total` raises a clear error.
+- Success counting (`8d10>=8` → `{"successes": 3}`) is in the core pack. System-specific extras (WoD ones, exploding 10s, glitches) belong in packs.
 - Counters are summable integers. Interpret outputs (flags like glitch, outcome labels) are stored separately so they're never summed by mistake.
 
 ## Plugins communicate through declared named values
@@ -117,7 +119,7 @@ formula string
 ## Build order
 
 1. Core grammar (Pratt parser) + plugin API with scoped registries
-2. Arbitrary-face dice + named-counter results
+2. Arbitrary-face dice + named-counter results, plus a small example CLI app (`python -m astragal "4d6kh3"`) that grows with each later step and tries out the public API
 3. Outcome tiers (interpret stage, `range_table`, callable rules)
 4. Reproducible records (seeded RNG, record format, `verify`)
 5. Packs: PbtA and FitD (simple, test the tier design) → Fate → WoD/Shadowrun → Genesys

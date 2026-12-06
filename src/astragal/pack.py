@@ -5,13 +5,28 @@ cases) can define the same names without interfering, and a roller only sees the
 packs it was given.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from types import MappingProxyType
+from typing import Protocol
 
+from astragal.context import RollContext
 from astragal.operators import Arg, Kind, Operator
+from astragal.values import Value
 
-# What an operator does at roll time. Step 2 replaces this with a precise Protocol;
-# for now any callable is accepted.
-type OperatorImpl = Callable[..., object]
+# What each kind of operator does at roll time. Parameters are positional-only (`/`),
+# so implementations can name them however they like.
+
+
+class PrefixImpl(Protocol):
+    def __call__(self, ctx: RollContext, operand: Value, /) -> Value: ...
+
+
+class InfixImpl(Protocol):
+    def __call__(self, ctx: RollContext, left: Value, right: Value, /) -> Value: ...
+
+
+class PostfixImpl(Protocol):
+    def __call__(self, ctx: RollContext, operand: Value, arg: int | None, /) -> Value: ...
 
 
 class Pack:
@@ -20,11 +35,35 @@ class Pack:
             # Pack names become namespaces for result values (`wod.successes`).
             raise ValueError(f"pack name must be a Python identifier, got {name!r}")
         self.name = name
-        self._impls: dict[Operator, OperatorImpl] = {}  # dicts keep insertion order
+        self._order: list[Operator] = []
+        self._prefix: dict[Operator, PrefixImpl] = {}
+        self._infix: dict[Operator, InfixImpl] = {}
+        self._postfix: dict[Operator, PostfixImpl] = {}
         self._sealed = False
 
     def __repr__(self) -> str:
         return f"Pack({self.name!r})"
+
+    # Reading
+
+    @property
+    def operators(self) -> tuple[Operator, ...]:
+        """This pack's operators, in registration order."""
+        return tuple(self._order)
+
+    @property
+    def prefix_impls(self) -> Mapping[Operator, PrefixImpl]:
+        return MappingProxyType(self._prefix)
+
+    @property
+    def infix_impls(self) -> Mapping[Operator, InfixImpl]:
+        return MappingProxyType(self._infix)
+
+    @property
+    def postfix_impls(self) -> Mapping[Operator, PostfixImpl]:
+        return MappingProxyType(self._postfix)
+
+    # Sealing
 
     @property
     def sealed(self) -> bool:
@@ -39,37 +78,84 @@ class Pack:
         """
         self._sealed = True
 
-    @property
-    def operators(self) -> tuple[Operator, ...]:
-        """This pack's operators, in registration order."""
-        return tuple(self._impls)
+    # Registering. Each decorator builds (and so validates) the Operator when the
+    # decorator line runs, and returns the function unchanged.
 
-    def implementation(self, op: Operator) -> OperatorImpl:
-        """The function registered for one of this pack's operators."""
-        return self._impls[op]
+    def prefix[F: PrefixImpl](self, symbol: str, *, precedence: int) -> Callable[[F], F]:
+        """Register an operator that comes before its operand: `-x`, `d20`.
 
-    def operator[F: OperatorImpl](
+        The function gets the roll context and the operand's value::
+
+            @pack.prefix("adv", precedence=Precedence.PREFIX)  # `adv d20`
+            def advantage(ctx: RollContext, operand: Value) -> Value:
+                ...  # roll the die again with ctx.roll(...) and keep the higher one
+        """
+        op = self._operator(symbol, Kind.PREFIX, precedence)
+
+        def register(func: F) -> F:
+            self._claim(op)
+            self._prefix[op] = func
+            return func
+
+        return register
+
+    def infix[F: InfixImpl](
+        self, symbol: str, *, precedence: int, right_assoc: bool = False
+    ) -> Callable[[F], F]:
+        """Register an operator between two operands: `x + y`, `3d6`.
+
+        The function gets the roll context and both values, left first::
+
+            @pack.infix("vs", precedence=Precedence.SUM - 5)  # `1d20+5 vs 1d20+3`
+            def versus(ctx: RollContext, left: Value, right: Value) -> Value:
+                ...  # compare the two totals
+
+        With ``right_assoc=True``, ``a op b op c`` groups as ``a op (b op c)``.
+        """
+        op = self._operator(symbol, Kind.INFIX, precedence, right_assoc=right_assoc)
+
+        def register(func: F) -> F:
+            self._claim(op)
+            self._infix[op] = func
+            return func
+
+        return register
+
+    def postfix[F: PostfixImpl](
+        self, symbol: str, *, precedence: int, arg: Arg = Arg.NONE
+    ) -> Callable[[F], F]:
+        """Register an operator after its operand, optionally taking a number: `4d6kh3`.
+
+        The function gets the roll context, the operand's value, and the number written
+        after the symbol (None if there is none, which only ``Arg.OPTIONAL`` allows)::
+
+            @pack.postfix("!", precedence=Precedence.MODIFIER)  # `3d6!`
+            def explode(ctx: RollContext, operand: Value, arg: int | None) -> Value:
+                ...  # roll an extra die for each die showing its highest face
+
+            @pack.postfix("kh", precedence=Precedence.MODIFIER, arg=Arg.OPTIONAL)
+            def keep_highest(ctx: RollContext, operand: Value, count: int | None) -> Value:
+                ...  # `4d6kh3` gives count=3, `2d20kh` gives count=None
+        """
+        op = self._operator(symbol, Kind.POSTFIX, precedence, arg=arg)
+
+        def register(func: F) -> F:
+            self._claim(op)
+            self._postfix[op] = func
+            return func
+
+        return register
+
+    def _operator(
         self,
         symbol: str,
-        *,
         kind: Kind,
         precedence: int,
+        *,
         arg: Arg = Arg.NONE,
         right_assoc: bool = False,
-    ) -> Callable[[F], F]:
-        """Register the decorated function as the implementation of a new operator.
-
-        The function is returned unchanged, so it can still be called and tested directly::
-
-            dice = Pack("dice")
-
-            @dice.operator("kh", kind=Kind.POSTFIX, precedence=Precedence.MODIFIER,
-                           arg=Arg.OPTIONAL)
-            def keep_highest(...): ...
-        """
-        # Build (and so validate) the Operator now, when the decorator line runs, so a bad
-        # declaration fails at import time even if the function is never decorated.
-        op = Operator(
+    ) -> Operator:
+        return Operator(
             symbol=symbol,
             kind=kind,
             precedence=precedence,
@@ -78,19 +164,14 @@ class Pack:
             right_assoc=right_assoc,
         )
 
-        def register(func: F) -> F:
-            if self._sealed:
-                raise RuntimeError(f"pack {self.name!r} is sealed; it can't take new operators")
-            self._check_free(op)
-            self._impls[op] = func
-            return func
-
-        return register
-
-    def _check_free(self, new: Operator) -> None:
-        for existing in self._impls:
-            if (existing.symbol, existing.follows_operand) == (new.symbol, new.follows_operand):
+    def _claim(self, op: Operator) -> None:
+        """Check that `op` can be added, then record it in registration order."""
+        if self._sealed:
+            raise RuntimeError(f"pack {self.name!r} is sealed; it can't take new operators")
+        for existing in self._order:
+            if (existing.symbol, existing.follows_operand) == (op.symbol, op.follows_operand):
                 raise ValueError(
                     f"pack {self.name!r} already has {existing.kind} operator "
-                    f"{existing.symbol!r}; it can't also have a {new.kind} one"
+                    f"{existing.symbol!r}; it can't also have a {op.kind} one"
                 )
+        self._order.append(op)

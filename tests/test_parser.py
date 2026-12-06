@@ -85,7 +85,7 @@ def test_nodes_record_their_pack() -> None:
         ("1+2)", "unexpected ')'", 3),
         ("*3", "'*' needs a value before it", 0),
         ("3 4", "unexpected '4'", 2),
-        ("3d6 fitd", "unknown operator 'fitd'", 4),
+        ("3d6 fitd", "unknown operator 'fitd', which is in the 'fitd' pack (not loaded)", 4),
         ("3D6", "unknown operator 'D', did you mean 'd'?", 1),
         ("4d6kj3", "unknown operator 'kj', did you mean 'kl' or 'kh'?", 3),
         ("3d6#", "unexpected character '#'", 3),

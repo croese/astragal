@@ -58,5 +58,10 @@ class RollError(ValueError):
     applied to a number instead of dice, and so on."""
 
 
+class RecordFormatError(ValueError):
+    """Saved roll-record data isn't a valid record: bad JSON, a missing or unexpected
+    key, a wrong type, or a format this version doesn't read."""
+
+
 class PackConflictError(ValueError):
     """Packs loaded into one roller define clashing syntax. Raised when the roller is built."""

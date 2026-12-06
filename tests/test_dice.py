@@ -1,9 +1,6 @@
-from collections import Counter
-
 import pytest
 
 from astragal.dice import Die, Face, NumberedFaces, RolledDie
-from astragal.rng import Rng, StdlibRng
 from fixed_rng import FixedRng
 
 FATE = Die(
@@ -85,9 +82,7 @@ def test_drop_marks_a_copy() -> None:
     assert dropped.face == rolled.face
 
 
-def test_stdlib_rng_is_seedable_and_in_range() -> None:
-    first: Rng = StdlibRng(seed=42)
-    second: Rng = StdlibRng(seed=42)
-    rolls = [first.randbelow(6) for _ in range(1000)]
-    assert rolls == [second.randbelow(6) for _ in range(1000)]
-    assert set(Counter(rolls)) == set(range(6))  # every face shows up, none out of range
+def test_drop_keeps_the_first_reason() -> None:
+    # 4d6kh3 fitd: kh drops a die, then fitd passes over it too. The record should say kh.
+    rolled = Die.numbered(6).roll(FixedRng(0)).drop("kh")
+    assert rolled.drop("fitd").dropped_by == "kh"

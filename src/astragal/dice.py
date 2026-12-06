@@ -116,5 +116,11 @@ class RolledDie:
         return self.dropped_by is None
 
     def drop(self, by: str) -> "RolledDie":
-        """A copy of this die marked as dropped by operator `by`."""
+        """A copy of this die marked as dropped by operator `by`.
+
+        A die that is already dropped is returned unchanged: the record should show the
+        operator that actually dropped it, not a later one that also passed it over.
+        """
+        if not self.kept:
+            return self
         return replace(self, dropped_by=by)

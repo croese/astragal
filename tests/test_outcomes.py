@@ -185,6 +185,9 @@ def as_outcomes(value: Value) -> dict[str, object]:
         ("1d6 fitd", (3,), 3, "failure", False),
         ("0d6 fitd", (6, 6), 6, "full success", False),  # zero dice: no crit possible
         ("0d6 fitd", (2, 6), 2, "failure", False),  # zero dice: lowest of 2d6
+        ("4d6kl2 fitd", (6, 6, 1, 2), 2, "failure", False),  # the dropped 6s don't count
+        ("3d6kh2 fitd", (1, 6, 6), 6, "critical", True),
+        ("2d6kl0 fitd", (6, 6, 3, 1), 1, "failure", False),  # nothing kept: zero-dice rule
     ],
 )
 def test_fitd(formula: str, faces: tuple[int, ...], total: int, tier: str, crit: bool) -> None:
@@ -195,7 +198,7 @@ def test_fitd(formula: str, faces: tuple[int, ...], total: int, tier: str, crit:
 
 def test_fitd_record_shows_which_die_counted() -> None:
     record = roller(2, 5, 4).roll_record("3d6 fitd")
-    assert [(d.face.label, d.kept) for d in record.dice] == [
+    assert [(d.face, d.kept) for d in record.dice] == [
         ("2", False),
         ("5", True),
         ("4", False),
@@ -204,7 +207,7 @@ def test_fitd_record_shows_which_die_counted() -> None:
 
 def test_fitd_zero_dice_record_has_the_extra_dice() -> None:
     record = roller(2, 6).roll_record("0d6 fitd")
-    assert [(d.face.label, d.kept) for d in record.dice] == [("2", True), ("6", False)]
+    assert [(d.face, d.kept) for d in record.dice] == [("2", True), ("6", False)]
 
 
 def test_fitd_needs_d6s() -> None:

@@ -1,6 +1,10 @@
+import io
+from dataclasses import replace
+from pathlib import Path
+
 import pytest
 
-from astragal import Roller
+from astragal import Result, Roller, RollRecord
 from astragal.__main__ import format_record, main
 from fixed_rng import FixedRng
 
@@ -25,7 +29,20 @@ def test_main_rolls_each_formula(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["--seed", "1", "3d6", "d20+5"]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[0].startswith("3d6 → ")
-    assert lines[2].startswith("d20+5 → ")
+    assert lines[2] == "  seed: 1/0"
+    assert lines[3].startswith("d20+5 → ")
+    assert lines[5] == "  seed: 1/1"
+
+
+def test_format_shows_the_seed_after_the_dice() -> None:
+    record = Roller().roll_record("3d6", seed="astragal")
+    assert format_record(record) == "3d6 → 10\n  d6: 5 4 1\n  seed: astragal"
+
+
+def test_format_shows_a_fresh_seed() -> None:
+    record = Roller().roll_record("3d6")
+    assert record.seed is not None
+    assert format_record(record).endswith(f"\n  seed: {record.seed}")
 
 
 def test_main_seed_repeats(capsys: pytest.CaptureFixture[str]) -> None:
@@ -83,3 +100,125 @@ def test_bad_pack_option_is_a_usage_error(
         main(["--pack", spec, "1"])
     assert info.value.code == 2
     assert message in capsys.readouterr().err
+
+
+# --json and --verify
+
+
+def saved(tmp_path: Path, capsys: pytest.CaptureFixture[str], *formulas: str) -> Path:
+    """Roll `formulas` with --json and save the output to a file."""
+    assert main(["--json", "--seed", "cli", *formulas]) == 0
+    path = tmp_path / "rolls.json"
+    path.write_text(capsys.readouterr().out, encoding="utf-8")
+    return path
+
+
+def test_json_prints_one_record_per_line(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["--json", "--seed", "cli", "3d6", "2d6 pbta"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert [RollRecord.from_json(line).formula for line in lines] == ["3d6", "2d6 pbta"]
+    assert RollRecord.from_json(lines[1]).seed == "cli/1"
+
+
+def test_json_errors_still_go_to_stderr(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["--json", "3d0", "1+1"]) == 1
+    out, err = capsys.readouterr()
+    assert RollRecord.from_json(out).formula == "1+1"
+    assert "a die needs at least 1 side" in err
+
+
+def test_verify_saved_rolls(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = saved(tmp_path, capsys, "3d6", "4d6kh3 fitd")
+    assert main(["--verify", str(path)]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("ok: 3d6 → ") and lines[0].endswith(" (seed cli/0)")
+    assert lines[1].startswith("ok: 4d6kh3 fitd → ")
+
+
+def test_verify_reports_an_edited_record(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = saved(tmp_path, capsys, "3d6")
+    record = RollRecord.from_json(path.read_text(encoding="utf-8"))
+    path.write_text(replace(record, result=Result({"total": 99})).to_json(), encoding="utf-8")
+    assert main(["--verify", str(path)]) == 1
+    out = capsys.readouterr().out
+    assert out == (
+        f"FAILED: 3d6 → 99 (seed cli/0)\n  result: recorded 99, replay gives {record.result}\n"
+    )
+
+
+def test_verify_shows_warnings(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    record = replace(Roller().roll_record("3d6", seed="old"), library_version="0.0.0")
+    path = tmp_path / "old.json"
+    path.write_text(record.to_json(), encoding="utf-8")
+    assert main(["--verify", str(path)]) == 0
+    assert "  warning: recorded with astragal 0.0.0" in capsys.readouterr().out
+
+
+def test_verify_reads_stdin(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = saved(tmp_path, capsys, "3d6")
+    monkeypatch.setattr("sys.stdin", io.StringIO(path.read_text(encoding="utf-8")))
+    assert main(["--verify", "-"]) == 0
+    assert capsys.readouterr().out.startswith("ok: 3d6 → ")
+
+
+def test_verify_needs_pack_option_for_your_own_packs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["--json", "--pack", "test_example_pack:demo", "adv d20"]) == 0
+    path = tmp_path / "adv.json"
+    path.write_text(capsys.readouterr().out, encoding="utf-8")
+    assert main(["--verify", str(path)]) == 1
+    out = capsys.readouterr().out
+    assert "needs the pack 'demo', which isn't shipped with astragal" in out
+    assert "(load your own packs with --pack module:attribute)" in out
+    assert main(["--verify", str(path), "--pack", "test_example_pack:demo"]) == 0
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        (None, "error: {path}: No such file or directory"),
+        ("", "error: {path}: no records in it"),
+        ("{", "error: {path}: record 1: not valid JSON"),
+        (b"\xff", "error: {path}: 'utf-8' codec can't decode"),
+    ],
+)
+def test_verify_file_errors(
+    content: str | bytes | None,
+    message: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = tmp_path / "rolls.json"
+    if isinstance(content, str):
+        path.write_text(content, encoding="utf-8")
+    elif isinstance(content, bytes):
+        path.write_bytes(content)
+    assert main(["--verify", str(path)]) == 1
+    assert capsys.readouterr().err.startswith(message.format(path=path))
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--verify", "x.json", "3d6"],
+        ["--verify", "x.json", "--seed", "s"],
+        ["--verify", "x.json", "--json"],
+    ],
+)
+def test_verify_is_its_own_mode(args: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as info:
+        main(args)
+    assert info.value.code == 2
+    assert "--verify can't be combined" in capsys.readouterr().err
+
+
+def test_no_formulas_is_a_usage_error(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as info:
+        main([])
+    assert info.value.code == 2
+    assert "give at least one formula, or --verify FILE" in capsys.readouterr().err

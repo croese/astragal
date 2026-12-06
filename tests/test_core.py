@@ -9,7 +9,6 @@ from astragal import Result, Roller, RollError
 from astragal.context import RollContext
 from astragal.dice import Die, Face
 from astragal.packs import core as core_module
-from astragal.rng import StdlibRng
 from astragal.values import Pool
 from fixed_rng import FixedRng
 
@@ -82,7 +81,7 @@ def test_keep_ties_keep_earlier_dice() -> None:
 )
 def test_roll_errors(formula: str, message: str) -> None:
     with pytest.raises(RollError, match=message):
-        Roller(rng=StdlibRng(1)).roll(formula)
+        Roller(seed="errors").roll(formula)
 
 
 def test_empty_pool_of_symbol_dice_has_zero_counters() -> None:

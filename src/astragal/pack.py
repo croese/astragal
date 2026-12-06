@@ -51,11 +51,14 @@ class Contract(TypedDict, total=False):
 
 
 class Pack:
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, *, version: str | None = None) -> None:
+        """`version` is stored in the records of rolls that use this pack, so `verify`
+        can report when a record was made with a different version."""
         if not name.isidentifier():
             # Pack names become namespaces for result values (`wod.successes`).
             raise ValueError(f"pack name must be a Python identifier, got {name!r}")
         self.name = name
+        self.version = version
         self._order: list[Operator] = []
         self._prefix: dict[Operator, PrefixImpl] = {}
         self._infix: dict[Operator, InfixImpl] = {}
@@ -63,7 +66,9 @@ class Pack:
         self._sealed = False
 
     def __repr__(self) -> str:
-        return f"Pack({self.name!r})"
+        if self.version is None:
+            return f"Pack({self.name!r})"
+        return f"Pack({self.name!r}, version={self.version!r})"
 
     # Reading
 

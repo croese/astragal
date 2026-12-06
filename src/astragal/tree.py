@@ -8,6 +8,7 @@ its symbol is), so errors found after parsing can still point at the right place
 ``pos`` is ignored by ``==``, so trees compare by shape and content only.
 """
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from astragal.operators import Operator
@@ -57,3 +58,17 @@ class Postfix:
         if self.arg is None:
             return f"({self.op.symbol} {self.operand})"
         return f"({self.op.symbol} {self.operand} {self.arg})"
+
+
+def operators(node: Expr) -> Iterator[Operator]:
+    """Every operator in a tree, in evaluation order (operands before their operator)."""
+    match node:
+        case Number():
+            pass
+        case Prefix(op, operand) | Postfix(op, operand):
+            yield from operators(operand)
+            yield op
+        case Infix(op, left, right):
+            yield from operators(left)
+            yield from operators(right)
+            yield op

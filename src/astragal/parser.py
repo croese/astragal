@@ -15,7 +15,7 @@ adding syntax is adding table entries.
 """
 
 import difflib
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping
 
 from astragal.errors import FormulaSyntaxError, PackConflictError
 from astragal.lexer import Lexer, Token, TokenKind
@@ -33,7 +33,15 @@ MAX_FORMULA_LENGTH = 500
 class Parser:
     """Parses formulas using a fixed set of operators. Reusable and safe to share."""
 
-    def __init__(self, operators: Iterable[Operator]) -> None:
+    def __init__(
+        self,
+        operators: Iterable[Operator],
+        *,
+        unloaded: Callable[[], Mapping[str, str]] | None = None,
+    ) -> None:
+        """`unloaded`, if given, returns {symbol: pack name} for operators in packs that
+        exist but aren't loaded. It's only called to improve an error message."""
+        self._unloaded = unloaded
         # Operators that start an expression (prefix) and those that follow one
         # (infix, postfix) live in separate tables, so `-` can be in both.
         self.starts: dict[str, Operator] = {}
@@ -159,10 +167,26 @@ class _Parse:
                 return self._error(f"unexpected {token.text!r}", token)
 
     def _hint(self, token: Token) -> str:
-        """', did you mean ...?' for a misspelled or wrongly-cased operator, or ''."""
+        """Extra help for an unknown word, or '':
+
+        - an operator of a pack that isn't loaded: ", which is in the 'fitd' pack (not loaded)"
+        - a wrongly-cased operator: ", did you mean 'd'?"
+        - a misspelling, of loaded or unloaded operators: ", did you mean 'fitd' (in ...)?"
+        """
         word = token.text
-        same_but_case = [s for s in self.parser.symbols if s.lower() == word.lower()]
-        close = same_but_case or difflib.get_close_matches(word, self.parser.symbols, cutoff=0.5)
+        unloaded = self.parser._unloaded() if self.parser._unloaded else {}
+        if word in unloaded:
+            return f", which is in the {unloaded[word]!r} pack (not loaded)"
+        loaded = self.parser.symbols
+        same_but_case = [s for s in loaded if s.lower() == word.lower()]
+        candidates = [*loaded, *unloaded]
+        close = same_but_case or difflib.get_close_matches(word, candidates, cutoff=0.5)
         if not close:
             return ""
-        return ", did you mean " + " or ".join(repr(s) for s in close) + "?"
+
+        def describe(symbol: str) -> str:
+            if symbol in unloaded:
+                return f"{symbol!r} (in the {unloaded[symbol]!r} pack, not loaded)"
+            return repr(symbol)
+
+        return ", did you mean " + " or ".join(describe(s) for s in close) + "?"

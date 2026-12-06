@@ -20,8 +20,9 @@ from astragal.pack import Pack
 from astragal.result import Result
 from astragal.rules import RuleInput, first_match, range_table
 from astragal.values import Pool, Value
+from astragal.version import __version__
 
-fitd = Pack("fitd")
+fitd = Pack("fitd", version=__version__)  # shipped packs share the library's
 
 D6 = Die.numbered(6)
 TIERS = range_table({"6": "full success", "4-5": "partial success", "..3": "failure"})
@@ -40,16 +41,20 @@ def action(ctx: RollContext, operand: Value, arg: int | None) -> Value:
         raise RollError("'fitd' needs dice, like '3d6 fitd'")
     if any(rolled.die != D6 for rolled in operand.dice):
         raise RollError("'fitd' reads d6s, like '3d6 fitd'")
-    zero_dice = not operand.dice
+    # Only kept dice count: in `4d6kl2 fitd`, the two dice kl dropped aren't read. With no
+    # kept dice at all, FitD's zero-dice rule applies.
+    zero_dice = not operand.kept
     pool = ctx.roll(D6, 2) if zero_dice else operand
-    values = [rolled.index + 1 for rolled in pool.dice]  # d6 face index 0..5 is 1..6
-    chosen = values.index(min(values) if zero_dice else max(values))
+    readable = [i for i, rolled in enumerate(pool.dice) if rolled.kept]
+    values = {i: pool.dice[i].index + 1 for i in readable}  # d6 face index 0..5 is 1..6
+    # min/max return the first of equal values, so ties read the earlier die.
+    chosen = (min if zero_dice else max)(readable, key=values.__getitem__)
 
     # Mark the dice that weren't read. We return a Result, so the evaluator never sees
     # this pool: observe it ourselves so the roll's record shows which die counted.
     ctx.observe(Pool(tuple(d if i == chosen else d.drop("fitd") for i, d in enumerate(pool.dice))))
 
-    crit = not zero_dice and values.count(6) >= 2
+    crit = not zero_dice and list(values.values()).count(6) >= 2
     result = Result({"total": values[chosen]})
     # Rules are plain callables, so a full operator can reuse them too.
     tier = first_match(lambda _: "critical" if crit else None, TIERS)(RuleInput.from_value(result))

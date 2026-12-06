@@ -9,14 +9,14 @@ from fixed_rng import FixedRng
 
 def record_dice(formula: str, *faces: int) -> list[tuple[str, str, bool]]:
     record = Roller(rng=FixedRng.faces(*faces)).roll_record(formula)
-    return [(d.die.name, d.face.label, d.kept) for d in record.dice]
+    return [(d.die, d.face, d.kept) for d in record.dice]
 
 
 def test_record_has_formula_result_and_dice() -> None:
     record = Roller(rng=FixedRng.faces(3, 5)).roll_record("2d6+1")
     assert record.formula == "2d6+1"
     assert record.result == 9
-    assert [d.serial for d in record.dice] == [0, 1]
+    assert [(d.die, d.index, d.face) for d in record.dice] == [("d6", 2, "3"), ("d6", 4, "5")]
 
 
 def test_dropped_dice_appear_dropped() -> None:

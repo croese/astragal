@@ -38,6 +38,8 @@ formula string
 
 ## Dice and results
 
+[dice.md](dice.md) explains the face model with examples.
+
 - Dice are a **list of faces, where a face can be any value**, not just integer sides (needed for Fate's −1/0/+1 and Genesys symbol dice).
 - Results are **named counters** (name → int) rather than a single number:
   - `3d6+2` → `{"total": 13}`
@@ -87,14 +89,29 @@ formula string
 ## Reproducible rolls
 
 - Seeded, version-stable RNG (don't rely on Python's `random` staying stable across versions; consider a counter-based or hash-based generator).
+  - **Decided:** a SHA-256 counter generator (stdlib `hashlib`): each draw hashes the seed and a counter, and rejection sampling keeps dice unbiased. Rolls can't be predicted without the seed, which suits play-by-post fairness and commit-reveal. Known-answer tests pin its output so the algorithm can't change by accident.
+  - **Versioning is by generator name, not by seed format.** A record stores the generator's name (`sha256-ctr/1`), and that name fixes the whole recipe: how the seed string becomes bytes (UTF-8), the byte layout that is hashed, and how a hash becomes a die face. Any change to any of these gets a new name, and old generators stay in the code so old records keep verifying. Seeds are plain non-empty strings; fresh ones are 32 hex characters from `secrets`. The full specification is in `rng.py`.
+  - Python's `random` is not used at all (the temporary `StdlibRng` is removed). The `Rng` protocol stays so tests can inject fixed dice; a roll made with a custom `Rng` has no seed in its record and can't be verified.
+- **One seed per roll**: each roll gets a fresh seed from `secrets`, or one passed in, so every record is self-contained. A roller-level seed (tests, the CLI's `--seed`) derives each roll's seed from it and the roll number, so it stays repeatable.
 - Every roll yields a serializable record: formula, seed, every die (including dropped/rerolled), result, outcome, and library + pack versions.
-- `verify(record)` replays the roll and checks it matches.
+  - Records have a format version (`astragal-record/1`) and are validated strictly when loaded, since they may come from untrusted users: exact keys (none missing, none extra), exact types (`true` is not a number), no duplicate JSON keys, no `NaN`. Loading checks only the shape; `verify` checks the dice.
+  - **Records are plain data.** A record's dice are `DieRecord` snapshots (die name, face index, face label, dropped by) rather than live `RolledDie` objects linked to a pack's `Die`, so loading never has to rebuild a custom pack's dice, and `RollRecord.from_json(r.to_json()) == r` holds exactly. Code that needs real faces and counters gets them from pools while rolling.
+  - When two operators pass over the same die (`4d6kh3 fitd`), the record keeps the first reason it was dropped: `RolledDie.drop` leaves an already-dropped die alone.
+  - No timestamp: the same seed and formula always give an identical record. Apps can wrap records with their own metadata.
+  - Packs record a version; shipped packs use the library's. A record lists the packs its formula used, rather than which pack wrote each value (outcome names already carry their pack).
+- `verify(record)` replays the roll and checks it matches. It reports version differences rather than failing silently.
+  - It builds a roller with **exactly** the packs the record lists: shipped packs by name, others passed with `packs=`. Packs the record doesn't list aren't loaded even if passed, since an extra pack could change how the formula parses. Pack names from a record only ever select from the fixed shipped catalog; they never import a module.
+  - It replays with the generator and seed the record names, then compares the result (counters and outcomes), every `DieRecord` (die, index, label, dropped by), and the set of packs the formula used. Any difference fails; `problems` says what differed, e.g. `die 0: recorded d6 face '6' (index 5), replay gives d6 face '5' (index 4)`.
+  - Library and pack version differences are `warnings` and don't fail a matching replay: the generator is pinned by name, so other versions should roll the same dice. When a replay doesn't match, the warnings are reported too, as a likely explanation.
+  - A record with no seed (a custom `Rng`), an unknown generator, a pack that isn't available, or a formula that no longer parses or rolls can't be repeated: `ok` is False and `replay` is None.
+  - The replay uses the dice limit too (`max_dice=`, default 1000), so an untrusted record can't make the verifier roll without bound.
+- Several records in one file are **JSON Lines** (one record per line), which `load_records` reads, along with a single pretty-printed record. The CLI writes them with `--json` and checks a file with `--verify FILE` (`-` for stdin), exiting 1 if any record doesn't match.
 - Optional later: commit-reveal (publish a hash of the seed before rolling) for play-by-post fairness.
 
 ## System notes
 
 - **PbtA:** `2d6+stat` → 10+ strong hit, 7–9 weak hit, 6 or less miss. Optional 12+ tier for advanced moves.
-- **FitD:** roll Nd6, take the highest. 6 = full success, 4–5 = partial, 1–3 = failure. Two or more 6s = critical. With zero dice, roll 2d6 and take the lowest (no crit possible). Named rolls on the same dice read them differently: `fitd.action(n)` gives an outcome tier, `fitd.resist(n)` gives stress = 6 − highest (a crit clears 1 stress). Position/effect are out of scope (could be labels on the record).
+- **FitD:** roll Nd6, take the highest. Only kept dice are read (in `4d6kl2 fitd`, the dice `kl` dropped don't count), and a pool with no kept dice uses the zero-dice rule. 6 = full success, 4–5 = partial, 1–3 = failure. Two or more 6s = critical. With zero dice, roll 2d6 and take the lowest (no crit possible). Named rolls on the same dice read them differently: `fitd.action(n)` gives an outcome tier, `fitd.resist(n)` gives stress = 6 − highest (a crit clears 1 stress). Position/effect are out of scope (could be labels on the record).
 - **WoD/Shadowrun:** success pools with options (10s explode, 1s cancel). Shadowrun glitch = ones > half the pool, critical glitch = glitch with zero hits.
 - **Fate:** `4dF`, faces −1/0/+1, ladder adjectives.
 - **Genesys:** symbol dice (`2A 1P 2D 1C`) with cancelling symbol pairs. Hardest pack, and the real test of arbitrary faces and named counters.

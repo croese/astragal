@@ -1,9 +1,10 @@
 import pytest
 
-from astragal import Pack, PackConflictError, Precedence, Roller
+from astragal import FormulaSyntaxError, Pack, PackConflictError, Precedence, Roller
 from astragal.context import RollContext
 from astragal.packs.core import core
-from astragal.rng import StdlibRng
+from astragal.packs.pbta import pbta
+from astragal.parser import Parser
 from astragal.values import Value
 
 
@@ -63,6 +64,54 @@ def test_rollers_are_independent() -> None:
 
 
 def test_seeded_rollers_repeat() -> None:
-    first_roll = Roller(rng=StdlibRng(7)).roll("4d6kh3+2d8")
-    second_roll = Roller(rng=StdlibRng(7)).roll("4d6kh3+2d8")
+    first_roll = Roller(seed="7").roll("4d6kh3+2d8")
+    second_roll = Roller(seed="7").roll("4d6kh3+2d8")
     assert first_roll == second_roll
+
+
+# Hints about operators in shipped packs that aren't loaded
+
+
+def parse_error(roller: Roller, formula: str) -> str:
+    with pytest.raises(FormulaSyntaxError) as info:
+        roller.parse(formula)
+    return info.value.message
+
+
+def test_hint_names_the_unloaded_pack() -> None:
+    assert parse_error(Roller(), "3d6 fitd") == (
+        "unknown operator 'fitd', which is in the 'fitd' pack (not loaded)"
+    )
+
+
+def test_hint_suggests_close_matches_in_unloaded_packs() -> None:
+    assert parse_error(Roller(), "2d6+1 pbat") == (
+        "unknown operator 'pbat', did you mean 'pbta' (in the 'pbta' pack, not loaded)?"
+    )
+
+
+def test_hint_still_suggests_loaded_operators() -> None:
+    message = parse_error(Roller(), "4d6kj3")
+    assert message == "unknown operator 'kj', did you mean 'kl' or 'kh'?"
+
+
+def test_hint_skips_packs_that_are_loaded() -> None:
+    assert parse_error(Roller([pbta]), "2d6 fitd") == (
+        "unknown operator 'fitd', which is in the 'fitd' pack (not loaded)"
+    )
+    assert "pbta" not in Roller([pbta])._unloaded_operators()
+
+
+def test_hint_is_worked_out_once() -> None:
+    roller = Roller()
+    assert roller._unloaded is None  # nothing loaded until an error needs it
+    first = roller._unloaded_operators()
+    assert roller._unloaded_operators() is first
+    assert first == {"pbta": "pbta", "fitd": "fitd"}
+
+
+def test_bare_parser_has_no_pack_hints() -> None:
+    parser = Parser(core.operators)
+    with pytest.raises(FormulaSyntaxError) as info:
+        parser.parse("3d6 fitd")
+    assert info.value.message == "unknown operator 'fitd'"

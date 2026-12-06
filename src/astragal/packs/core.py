@@ -18,8 +18,9 @@ from astragal.operators import Arg, Keeps, Precedence
 from astragal.pack import Contract, Pack
 from astragal.result import TOTAL, Result
 from astragal.values import Pool, Value, as_result
+from astragal.version import __version__
 
-core = Pack("core")
+core = Pack("core", version=__version__)  # shipped packs share the library's
 
 # Contracts checked at parse time (see check.py).
 ARITHMETIC = Contract(requires={TOTAL}, provides={TOTAL}, keeps=Keeps.COUNTERS)

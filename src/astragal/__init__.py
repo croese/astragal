@@ -5,6 +5,7 @@ from astragal.errors import (
     FormulaCheckError,
     FormulaSyntaxError,
     PackConflictError,
+    RecordFormatError,
     RollError,
     UnknownCounterError,
     UnknownNameError,
@@ -12,19 +13,22 @@ from astragal.errors import (
 )
 from astragal.operators import Arg, Keeps, Kind, Operator, Precedence
 from astragal.pack import Contract, Pack
+from astragal.record import DieRecord, RollRecord, load_records
 from astragal.result import Outcomes, OutcomeValue, Result
-from astragal.rng import Rng, StdlibRng
-from astragal.roller import Roller, RollRecord
-
-__version__ = "0.0.1"
+from astragal.rng import HashRng, Rng, new_seed
+from astragal.roller import Roller
+from astragal.verify import Verification, verify
+from astragal.version import __version__
 
 __all__ = [
     "Arg",
     "Contract",
     "Die",
+    "DieRecord",
     "Face",
     "FormulaCheckError",
     "FormulaSyntaxError",
+    "HashRng",
     "Keeps",
     "Kind",
     "Operator",
@@ -33,13 +37,18 @@ __all__ = [
     "Pack",
     "PackConflictError",
     "Precedence",
+    "RecordFormatError",
     "Result",
     "Rng",
     "RollError",
     "RollRecord",
     "Roller",
-    "StdlibRng",
     "UnknownCounterError",
     "UnknownNameError",
     "UnknownOutcomeError",
+    "Verification",
+    "__version__",
+    "load_records",
+    "new_seed",
+    "verify",
 ]

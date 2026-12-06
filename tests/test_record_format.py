@@ -145,12 +145,28 @@ def test_outcome_names_with_dots_are_one_key() -> None:
         ('{"format": 1, "format": 2}', "duplicate key 'format'"),
         ('{"n": NaN}', "NaN is not allowed"),
         ('{"n": -Infinity}', "-Infinity is not allowed"),
-        ("[" * 100_000 + "]" * 100_000, "not valid JSON"),
     ],
 )
 def test_loading_rejects_bad_json(text: str, message: str) -> None:
     with pytest.raises(RecordFormatError, match=message):
         RollRecord.from_json(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[" * 100_000 + "]" * 100_000,
+        '{"format": ' + "[" * 100_000 + "]" * 100_000 + "}",
+    ],
+)
+def test_loading_rejects_deeply_nested_json(text: str) -> None:
+    # Which error depends on Python: up to 3.13 the json parser overflows the stack (a
+    # RecursionError, reported as "not valid JSON"); 3.14's parser copes, and validation
+    # rejects the result instead. Either way it's a RecordFormatError, not a crash.
+    with pytest.raises(RecordFormatError):
+        RollRecord.from_json(text)
+    with pytest.raises(RecordFormatError):
+        load_records(text)
 
 
 def test_loading_accepts_bytes() -> None:

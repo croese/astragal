@@ -3,7 +3,8 @@
 How the modules fit together, as of build step 5. [design.md](design.md)
 says *why*; this says *where*. Update it when the structure changes. For how seeds become
 dice, see [randomness.md](randomness.md); for what a die and its faces are, see
-[dice.md](dice.md); for writing a pack of your own, see [packs.md](packs.md).
+[dice.md](dice.md); for writing a pack of your own, see [packs.md](packs.md); for the
+`astragal` command, see [cli.md](cli.md).
 
 ## 1. The layers
 

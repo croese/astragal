@@ -1,13 +1,19 @@
-"""Command-line dice roller: ``python -m astragal "4d6kh3+2" "8d10>=8"``.
+"""The `astragal` command: ``astragal "4d6kh3+2" "8d10>=8"``.
 
-    python -m astragal --json "3d6" "4d6kh3" > rolls.json   save records, one per line
-    python -m astragal --verify rolls.json                   roll them again and check
+    astragal --json "3d6" "4d6kh3" > rolls.json   save records, one per line
+    astragal --verify rolls.json                   roll them again and check
+
+Installed as `astragal`; `python -m astragal` runs the same thing. The text output is
+for people and may change between versions; programs should read `--json` records.
+Exit status: 0 if everything rolled (or verified), 1 if a formula failed or a record
+didn't match, 2 for a usage error.
 
 Also an example of using the public API: everything here goes through `Roller`,
 `RollRecord` and `verify`.
 """
 
 import argparse
+import os
 import sys
 from collections.abc import Sequence
 from importlib import import_module
@@ -90,6 +96,10 @@ def load_pack(spec: str) -> Pack:
     """A shipped pack by name (`pbta`), or your own as `module:attribute` (`mygame:pack`)."""
     if ":" in spec:
         module_name, _, attribute = spec.partition(":")
+        # `python -m astragal` can import from the current folder, but an installed command
+        # can't: add it, so `--pack mygame:pack` finds mygame.py either way.
+        if "" not in sys.path and os.getcwd() not in sys.path:
+            sys.path.insert(0, os.getcwd())
         try:
             pack = getattr(import_module(module_name), attribute)
         except (ImportError, AttributeError) as error:
@@ -106,16 +116,36 @@ def load_pack(spec: str) -> Pack:
         ) from None
 
 
+EXAMPLES = """\
+examples:
+  astragal "3d6+2" "d20+5"             add up dice
+  astragal "4d6kh3" "2d20kl1"          keep the highest or lowest
+  astragal "10d10!>=8" "2d6r1"         explode, reroll, count successes
+  astragal "(2d6+1d8)kh1"              join pools of dice
+  astragal "2d6+1 pbta" "3d6 fitd"     read a roll the way a game does
+  astragal --seed demo "3d6"           repeatable rolls
+  astragal --json "3d6" > rolls.json   save records, then: astragal --verify rolls.json
+"""
+
+
+def describe_packs() -> str:
+    """The shipped packs and what each adds to formulas, for --help."""
+    lines = ["shipped packs (all loaded unless --pack picks some):"]
+    for name in SHIPPED:
+        symbols = dict.fromkeys(op.symbol for op in load_shipped(name).operators)
+        lines.append(f"  {name:<8} {'  '.join(symbols)}")
+    return "\n".join(lines)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="python -m astragal",
-        description="Roll dice formulas. Dropped dice are shown in parentheses.",
-        epilog=(
-            'examples: "3d6+2"  "d20+5"  "4d6kh3"  "2d20kl1"  "(2d6+1d8)kh1"  "8d10>=8"  '
-            '"10d10!>=8"  "2d6r1"  "2d6+1 pbta"  "2d6+2 pbta.adv"  "3d6 fitd"  "2d6 fitd.resist"  '
-            '"4dF+2 fate"  "8d10 cofd"  "8d10 cofd.rote 9"  "12d6 sr 4"  '
-            '"2dA+dP+2dD genesys"  "5d6 wildsea 2"'
+        prog="astragal",
+        description=(
+            "Roll dice formulas. Dropped dice are shown in parentheses.\n"
+            "The text output is for people; programs should use --json."
         ),
+        epilog=f"{EXAMPLES}\n{describe_packs()}",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("formulas", nargs="*", metavar="FORMULA", help="a dice formula")
     parser.add_argument(
@@ -129,7 +159,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         metavar="NAME",
         help=(
             f"load only these packs (repeatable): {', '.join(SHIPPED)}, or your own as "
-            "module:attribute. Default: all shipped packs. core is always loaded. "
+            "module:attribute, found from the current folder. Default: all shipped packs. "
+            "core is always loaded. "
             "With --verify, give only your own packs; shipped ones load as records need them."
         ),
     )

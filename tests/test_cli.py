@@ -1,11 +1,14 @@
 import io
+import sys
 from dataclasses import replace
+from importlib.metadata import entry_points
 from pathlib import Path
 
 import pytest
 
 from astragal import Result, Roller, RollRecord
 from astragal.__main__ import format_record, main
+from astragal.packs import SHIPPED
 from fixed_rng import FixedRng
 
 
@@ -80,6 +83,38 @@ def test_pack_option_loads_your_own(capsys: pytest.CaptureFixture[str]) -> None:
     # Any importable module works; here, a test module that defines a pack.
     assert main(["--pack", "test_example_pack:demo", "--seed", "3", "adv d20"]) == 0
     assert capsys.readouterr().out.startswith("adv d20 → ")
+
+
+def test_every_shipped_pack_loads_together(capsys: pytest.CaptureFixture[str]) -> None:
+    # The default: no two shipped packs may define the same operator.
+    formulas = [
+        "2d6 pbta.adv",
+        "2d6 fitd.resist",
+        "4dF fate",
+        "8d10 cofd",
+        "12d6 sr",
+        "2dA+dD genesys",
+        "4d6 wildsea",
+    ]
+    assert main(["--seed", "all", *formulas]) == 0
+    assert capsys.readouterr().out.count(" → ") == len(formulas)
+
+
+def test_your_own_pack_is_found_in_the_current_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # An installed `astragal` command, unlike `python -m astragal`, doesn't put the
+    # current folder on sys.path; --pack adds it, so mygame.py next to you is found.
+    (tmp_path / "mygame_for_cli_test.py").write_text(
+        "from astragal import Pack\n"
+        "pack = Pack('mygame')\n"
+        "pack.outcome('mygame', rules={'mygame.even': lambda roll: roll['total'] % 2 == 0})\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.path", [p for p in sys.path if p not in ("", str(tmp_path))])
+    monkeypatch.delitem(sys.modules, "mygame_for_cli_test", raising=False)
+    assert main(["--pack", "mygame_for_cli_test:pack", "--seed", "1", "2d6 mygame"]) == 0
+    assert "mygame.even: " in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
@@ -215,6 +250,23 @@ def test_verify_is_its_own_mode(args: list[str], capsys: pytest.CaptureFixture[s
         main(args)
     assert info.value.code == 2
     assert "--verify can't be combined" in capsys.readouterr().err
+
+
+def test_help_lists_examples_and_every_shipped_pack(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--help"])
+    assert exit_info.value.code == 0
+    out = capsys.readouterr().out
+    assert out.startswith("usage: astragal ")
+    assert 'astragal "4d6kh3" "2d20kl1"' in out
+    for name in SHIPPED:
+        assert f"\n  {name} " in out
+    assert "genesys  dB  dA  dP  dS  dD  dC  genesys" in out
+
+
+def test_installed_as_the_astragal_command() -> None:
+    (script,) = entry_points(group="console_scripts", name="astragal")
+    assert script.value == "astragal.__main__:main"
 
 
 def test_no_formulas_is_a_usage_error(capsys: pytest.CaptureFixture[str]) -> None:

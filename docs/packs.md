@@ -73,7 +73,7 @@ From the command line, name it as `module:attribute`, run from the folder that h
 `lantern.py` (or anywhere it can be imported from):
 
 ```
-$ python -m astragal --pack lantern:lantern --seed demo "2d10+3 lantern"
+$ astragal --pack lantern:lantern --seed demo "2d10+3 lantern"
 2d10+3 lantern → 7 (lantern.tier: dark)
   d10: 3 1
   seed: demo/0
@@ -217,7 +217,7 @@ def gutter(ctx: RollContext, operand: Value, arg: int | None) -> Value:
 ```
 
 ```
-$ python -m astragal --pack lantern:lantern --seed c "3dW lantern.gutter"
+$ astragal --pack lantern:lantern --seed c "3dW lantern.gutter"
 3dW lantern.gutter → lantern.flames=1 (lantern.lit: True)
   lantern.wick: (flame) smoke flame
   seed: c/0
@@ -304,7 +304,7 @@ optional, and checked when a formula is parsed, before any dice are rolled. A fo
 that doesn't fit is a `FormulaCheckError` pointing at the operator:
 
 ```
-$ python -m astragal --pack lantern:lantern "2d10 lantern.gutter"
+$ astragal --pack lantern:lantern "2d10 lantern.gutter"
 error: 'lantern.gutter' needs 'lantern.flames' and 'lantern.smoke', but its operand (from 'd') has only 'total'
   2d10 lantern.gutter
        ^
@@ -357,8 +357,8 @@ verify(record, packs=[lantern]).ok  # True
 ```
 
 ```
-$ python -m astragal --pack lantern:lantern --json "3dW lantern.gutter" > rolls.json
-$ python -m astragal --pack lantern:lantern --verify rolls.json
+$ astragal --pack lantern:lantern --json "3dW lantern.gutter" > rolls.json
+$ astragal --pack lantern:lantern --verify rolls.json
 ```
 
 For records to stay verifiable:

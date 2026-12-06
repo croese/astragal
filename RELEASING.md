@@ -46,21 +46,8 @@ run, bump the version first, for example to `0.1.0rc2`.
 
 Pending items. Remove each one once it's done.
 
-- **Add a console command**, so installs get `astragal` on their PATH. Today the CLI only runs as
-  `python -m astragal`. Wait until it shows something distinctive (outcomes
-  from step 3, or packs from step 5), because the command's name, flags and
-  output format become a public interface once released. Before adding it,
-  decide whether `--seed`, `--json`, `--verify` and the text output format are stable, and choose the
-  name (`astragal`, or something shorter like `roll` that's more likely to
-  clash with other tools). Then add to `pyproject.toml`:
-
-  ```toml
-  [project.scripts]
-  astragal = "astragal.__main__:main"
-  ```
-
 - **Write the CLI guide**, as a README section or `docs/cli.md`, once the command's
-  name and options are settled (see the previous item). Until then, the `--help` text and
+  name and options are settled. Until then, the `--help` text and
   the docstring in `src/astragal/__main__.py` are the CLI's documentation: keep them
   current with each change. Cover rolling, `--seed`, `--pack`, saving rolls with `--json`
   and checking them with `--verify`, with examples from the step 5 packs.

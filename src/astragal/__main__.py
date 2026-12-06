@@ -113,7 +113,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         epilog=(
             'examples: "3d6+2"  "d20+5"  "4d6kh3"  "2d20kl1"  "(2d6+1d8)kh1"  "8d10>=8"  '
             '"10d10!>=8"  "2d6r1"  "2d6+1 pbta"  "2d6+2 pbta.adv"  "3d6 fitd"  "2d6 fitd.resist"  '
-            '"4dF+2 fate"  "8d10 cofd"  "8d10 cofd.rote 9"  "12d6 sr 4"'
+            '"4dF+2 fate"  "8d10 cofd"  "8d10 cofd.rote 9"  "12d6 sr 4"  '
+            '"2dA+dP+2dD genesys"  "5d6 wildsea 2"'
         ),
     )
     parser.add_argument("formulas", nargs="*", metavar="FORMULA", help="a dice formula")

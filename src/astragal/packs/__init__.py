@@ -9,7 +9,7 @@ from importlib import import_module
 
 from astragal.pack import Pack
 
-SHIPPED: tuple[str, ...] = ("pbta", "fitd", "fate", "cofd", "sr")
+SHIPPED: tuple[str, ...] = ("pbta", "fitd", "fate", "cofd", "sr", "genesys", "wildsea")
 
 
 def load_shipped(name: str) -> Pack:

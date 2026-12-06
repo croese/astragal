@@ -20,7 +20,7 @@ flowchart TB
 
     subgraph plugins["Plugins"]
         core["packs/core.py<br/>the core pack: + - * / d kh kl ! r ro >= <="]
-        shipped["packs/pbta.py, fitd.py, fate.py,<br/>cofd.py, sr.py<br/>SHIPPED catalog in packs/__init__.py"]
+        shipped["packs/pbta.py, fitd.py, fate.py,<br/>cofd.py, sr.py, genesys.py,<br/>wildsea.py<br/>SHIPPED catalog in packs/__init__.py"]
         pack["pack.py<br/>Pack, @prefix / @infix / @postfix / @term,<br/>outcome(), die(), PrefixImpl / … / TermImpl"]
     end
 

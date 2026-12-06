@@ -128,8 +128,15 @@ formula string
   - Old World of Darkness, with a difficulty per roll and 1s cancelling successes, is out of scope.
 - **Shadowrun 5e (`sr`):** d6 pool, 5s and 6s are hits, reported as `successes` like CofD. Glitch = more than half the dice show 1; critical glitch = a glitch with zero hits (outcomes `sr.glitch` and `sr.critical_glitch`). `12d6 sr 4` applies a limit of 4 to the hits; glitches still read every die, and a critical glitch looks at the hits rolled, not the limited ones. Edge's Rule of Six is core's `!` (`12d6! sr`), and its extra dice count towards glitches too.
 - **Fate (`fate`):** `4dF+skill fate`. The `dF` die has faces `-`, `0` and `+` (three faces with the same odds as the real six-sided die). The `fate` keyword sets `fate.ladder` from the total: terrible (−2) up to legendary (+8); totals past either end keep the end's name. Shifts against a difficulty and invoking aspects are out of scope for now.
-- **Genesys:** symbol dice (`2A 1P 2D 1C`) with cancelling symbol pairs. Hardest pack, and the real test of arbitrary faces and named counters.
-- **The Wildsea (`wildsea`):** a d6 pool read by its highest die, like FitD: 6 triumph, 4–5 conflict, 1–3 disaster. Doubles anywhere give a twist (an outcome flag). A cut removes the highest dice before reading (`5d6 wildsea 2` cuts 2); cut dice stay in the record, dropped by `wildsea`. Open questions, to settle before building it: do doubles among cut dice count as a twist; what a cut that removes every die gives; whether a zero-dice pool has its own rule; whether several 6s mean more; and whether the pack should enforce a largest pool.
+- **Genesys (`genesys`):** six symbol dice typed `dB` boost, `dA` ability, `dP` proficiency, `dS` setback, `dD` difficulty and `dC` challenge, with the rulebook's faces; a pool is written `2dA+dP+2dD+dC genesys`, joined by `+`.
+  - Faces carry raw symbol counters (`genesys.success`, `.advantage`, `.triumph`, `.failure`, `.threat`, `.despair`); a triumph face also counts a success and a despair face a failure. Without the keyword, a pool adds up its symbols uncancelled.
+  - The `genesys` keyword cancels: `genesys.success` and `genesys.advantage` become signed nets (negative means net failures or threat), triumph and despair are kept as they are, and the outcome `genesys.succeeded` is at least one net success. Dice of other systems in the pool are an error.
+  - Upgrading dice and the Force die are out of scope.
+- **The Wildsea (`wildsea`):** a pool of 1 to 6 d6s read by its highest die: 6 triumph, 4–5 conflict, 1–3 disaster (`wildsea.tier`, and `total` is the die read). Settled with the Wild Words SRD (wildwords-srd.com, "Dice, Pools & Rolls" and "Twists") and the Wildsea rulebook:
+  - Doubles of any number give a twist on top of the result (`wildsea.twist`); triples and several 6s give nothing more.
+  - A cut removes the highest results after the roll (`5d6 wildsea 2`; of equal dice the earlier is cut). Cut dice "are usually just discounted", so they don't count for twists either; they stay in the record dropped by `wildsea`.
+  - With nothing to read (no dice, a cut that removes them all, or no kept dice), the rulebook's rule for having nothing to draw from applies: roll 1d6 and count a triumph as a conflict (`wildsea.fallback`). That die isn't cut.
+  - More than 6 kept dice is an error.
 
 ## Possible later addition (not in the initial project)
 

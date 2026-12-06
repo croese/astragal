@@ -6,8 +6,7 @@ import pytest
 
 from astragal import HashRng, Pack, Precedence, Roller, __version__
 from astragal.context import RollContext
-from astragal.packs.fitd import fitd
-from astragal.packs.pbta import pbta
+from astragal.packs import fitd, pbta
 from astragal.values import Value
 from fixed_rng import FixedRng
 

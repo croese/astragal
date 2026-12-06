@@ -44,7 +44,9 @@ def test_edited_result_fails() -> None:
 
 def test_edited_outcome_fails() -> None:
     record = rolled("4d6kh3 fitd", seed="astragal")  # a partial success
-    better = Result(dict(record.result), outcomes={"fitd.tier": "full success", "fitd.crit": False})
+    better = Result(
+        dict(record.result), outcomes={"fitd.tier": "full success", "fitd.critical": False}
+    )
     check = verify(replace(record, result=better))
     assert not check.ok
     assert check.problems[0].startswith("result: recorded 5 (fitd.tier: full success")

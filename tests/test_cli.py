@@ -90,7 +90,7 @@ def test_pack_option_loads_your_own(capsys: pytest.CaptureFixture[str]) -> None:
         ("astragal:nothing", "can't load pack 'astragal:nothing'"),
         ("astragal:Roller", "'astragal:Roller' is a type, not a Pack"),
         ("core", "no shipped pack called 'core'"),
-        ("astragal.packs.core:core", "'core' is loaded twice (core is always loaded)"),
+        ("astragal._packs.core:core", "'core' is loaded twice (core is always loaded)"),
     ],
 )
 def test_bad_pack_option_is_a_usage_error(

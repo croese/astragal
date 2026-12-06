@@ -5,7 +5,7 @@ import re
 import pytest
 
 from astragal import FormulaCheckError, Result, Roller, RollError, verify
-from astragal.packs.sr import sr
+from astragal.packs import sr
 from fixed_rng import FixedRng
 
 

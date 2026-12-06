@@ -24,8 +24,7 @@ Lantern rolls 2d10 plus a skill: 15 or more is "bright", 8 to 14 "dim", 7 or les
 "dark". A keyword that reads the total and names it is one call:
 
 ```python
-from astragal import Pack
-from astragal.rules import range_table
+from astragal import Pack, range_table
 
 lantern = Pack("lantern", version="0.1.0")
 
@@ -100,7 +99,7 @@ set so far) plus the dice behind it:
 Lantern gives a *spark* when the two dice match:
 
 ```python
-from astragal.rules import RuleInput, reads
+from astragal import RuleInput, reads
 
 
 @reads()  # reads only the dice, no counters: see below
@@ -191,9 +190,7 @@ in a way counters can't express, or **take a number**. Lantern's `lantern.gutter
 makes each smoke snuff out one flame, and says whether the lantern stays lit:
 
 ```python
-from astragal import Keeps, Precedence, Result, RollError
-from astragal.context import RollContext
-from astragal.values import Pool, Value
+from astragal import Keeps, Pool, Precedence, Result, RollContext, RollError, Value
 
 
 @lantern.postfix(
@@ -293,9 +290,9 @@ with outcomes. `as_result(value)` turns either into counters, adding up the kept
   An operator that drops dice and then returns a **Result** does, or the record won't
   show the drops; `lantern.gutter` above, FitD and the Wildsea all do this.
 
-Core's operators are plain functions too, and you can call them: CofD's keyword calls
-`astragal.packs.core.explode(ctx, pool, again)` for its 10-again rather than repeating
-it.
+To build on core's dice operations (exploding, keeping), roll with `ctx.roll` and mark
+dice with `drop` as above; core's own functions are internal, though the shipped packs
+use them (CofD's 10-again calls core's `explode`).
 
 [architecture.md](architecture.md#the-roll-context) explains the context, and how each
 die's final state reaches the record.

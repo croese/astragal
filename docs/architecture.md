@@ -19,8 +19,8 @@ flowchart TB
     end
 
     subgraph plugins["Plugins"]
-        core["packs/core.py<br/>the core pack: + - * / d kh kl ! r ro >= <="]
-        shipped["packs/pbta.py, fitd.py, fate.py,<br/>cofd.py, sr.py, genesys.py,<br/>wildsea.py<br/>SHIPPED catalog in packs/__init__.py"]
+        core["_packs/core.py<br/>the core pack: + - * / d kh kl ! r ro >= <="]
+        shipped["_packs/pbta.py, fitd.py, fate.py,<br/>cofd.py, sr.py, genesys.py,<br/>wildsea.py<br/>loaded by name from packs.py (SHIPPED)"]
         pack["pack.py<br/>Pack, @prefix / @infix / @postfix / @term,<br/>outcome(), die(), PrefixImpl / … / TermImpl"]
     end
 
@@ -197,7 +197,7 @@ limit and the record, so don't. An operator never needs the context for anything
 else: values come in as arguments and go out as the return value.
 
 Worked examples: core's exploding and rerolling operators (`!`, `r`, `ro` in
-[`packs/core.py`](../src/astragal/packs/core.py)) roll each new die through `ctx.roll`,
+[`_packs/core.py`](../src/astragal/_packs/core.py)) roll each new die through `ctx.roll`,
 and [`tests/test_example_pack.py`](../tests/test_example_pack.py) has an `adv` operator
 that rolls a second die the same way.
 
@@ -263,7 +263,7 @@ flowchart LR
 | Name | What it is | Lives | Made |
 |---|---|---|---|
 | `Operator` | The *syntax* of an operator: symbol, kind, precedence, owning pack. No behaviour. | operators.py | when a decorator line runs |
-| operator function / `…Impl` | The *behaviour*: what runs at roll time. `InfixImpl` etc. are the Protocols it must match. | pack.py (types), packs/*.py (functions) | by pack authors |
+| operator function / `…Impl` | The *behaviour*: what runs at roll time. `InfixImpl` etc. are the Protocols it must match. | pack.py (types), _packs/*.py (functions) | by pack authors |
 | `Pack` | A named bundle of operators and their functions. | pack.py | per game system |
 | `Roller` | What users hold: core + chosen packs, a parser and an rng. | roller.py | once, reused |
 | `RollContext` | One roll's scratch space: rng, dice limit, dice rolled so far. Passed to every operator function. | context.py | per roll |
@@ -293,4 +293,5 @@ flowchart LR
 | interpret | `Result.outcomes`, `rules.py`, `Pack.outcome` | done (step 3) |
 | record | `RollRecord`, `DieRecord`, `load_records`, `HashRng`, `verify` | done (step 4); the CLI saves records (`--json`) and checks them (`--verify`) |
 | `requires` / `provides` checks | `check.py`, contracts on `Operator` | done (step 3): `(4d6>=5)+1` and `3d6 fitd + 2` fail when parsed; undeclared operators are unchecked. Step 5 added `pooled`, so `+` can join pools of symbol dice |
-| packs | `packs/` (seven shipped), the guide in [packs.md](packs.md) | done (step 5) |
+| packs | `_packs/` (seven shipped, loaded through `astragal.packs`), the guide in [packs.md](packs.md) | done (step 5) |
+| public API | `__init__.py` (`__all__`, pinned by a test), `packs.py` for shipped packs; other modules are internal | done (step 6) |

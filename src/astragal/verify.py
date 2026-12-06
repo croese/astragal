@@ -17,10 +17,10 @@ roll the same dice. If the replay *doesn't* match, the warnings suggest why.
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from astragal._packs.core import core
 from astragal.errors import FormulaSyntaxError, PackConflictError, RollError
 from astragal.pack import Pack
 from astragal.packs import SHIPPED, load_shipped
-from astragal.packs.core import core
 from astragal.record import DieRecord, RollRecord
 from astragal.rng import generator
 from astragal.roller import DEFAULT_MAX_DICE, Roller

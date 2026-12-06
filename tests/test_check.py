@@ -11,10 +11,10 @@ from astragal import (
     Precedence,
     Roller,
 )
+from astragal._packs.core import core
 from astragal.check import Shape, _shape, check
 from astragal.context import RollContext
 from astragal.operators import Kind, Operator
-from astragal.packs.core import core
 from astragal.rules import range_table
 from astragal.values import Value
 

@@ -15,8 +15,7 @@ import re
 import pytest
 
 from astragal import FormulaCheckError, Result, Roller, RollError, verify
-from astragal.dice import Die
-from astragal.packs.genesys import (
+from astragal._packs.genesys import (
     ABILITY,
     BOOST,
     CHALLENGE,
@@ -25,6 +24,7 @@ from astragal.packs.genesys import (
     SETBACK,
     genesys,
 )
+from astragal.dice import Die
 from fixed_rng import FixedRng
 
 

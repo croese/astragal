@@ -9,7 +9,7 @@ import re
 import pytest
 
 from astragal import FormulaCheckError, Result, Roller, RollError, verify
-from astragal.packs.wildsea import wildsea
+from astragal.packs import wildsea
 from fixed_rng import FixedRng
 
 

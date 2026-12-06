@@ -3,13 +3,13 @@
 from collections.abc import Iterable
 from types import MappingProxyType
 
+from astragal._packs.core import core
 from astragal.check import check
 from astragal.context import RollContext
 from astragal.errors import PackConflictError
 from astragal.evaluate import Implementations, evaluate
 from astragal.pack import Pack
 from astragal.packs import SHIPPED, load_shipped
-from astragal.packs.core import core
 from astragal.parser import Parser
 from astragal.record import DieRecord, RollRecord
 from astragal.result import Result
@@ -89,8 +89,12 @@ class Roller:
         return self._unloaded
 
     def parse(self, formula: str) -> Expr:
-        """Parse a formula into an expression tree and check that its operators' declared
-        contracts fit. Raises FormulaSyntaxError, or its subclass FormulaCheckError."""
+        """Check a formula without rolling it: parse it and check that its operators'
+        contracts fit. Raises FormulaSyntaxError, or its subclass FormulaCheckError.
+
+        Returns the parsed formula. Its only public use is `str()`, which shows how it was
+        read, e.g. ``(+ (d 3 6) 2)`` for ``3d6+2``; that form may change. The tree's types
+        are internal."""
         tree = self._parser.parse(formula)
         check(tree, formula)
         return tree

@@ -9,7 +9,7 @@ import re
 import pytest
 
 from astragal import FormulaCheckError, Result, Roller, RollError, verify
-from astragal.packs.cofd import cofd
+from astragal.packs import cofd
 from fixed_rng import FixedRng
 
 

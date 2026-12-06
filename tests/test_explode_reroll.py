@@ -7,9 +7,9 @@ formula, then each new die as it is rolled.
 import pytest
 
 from astragal import FormulaSyntaxError, Result, Roller, RollError, RollRecord
+from astragal._packs.core import explode, reroll
 from astragal.context import RollContext
 from astragal.dice import Die, Face
-from astragal.packs.core import explode, reroll
 from astragal.values import Pool
 from fixed_rng import FixedRng
 

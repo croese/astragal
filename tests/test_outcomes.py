@@ -21,8 +21,7 @@ from astragal import (
     RollError,
 )
 from astragal.context import RollContext
-from astragal.packs.fitd import fitd
-from astragal.packs.pbta import pbta
+from astragal.packs import fitd, pbta
 from astragal.rules import RuleInput, range_table
 from astragal.values import Value
 from fixed_rng import FixedRng
@@ -159,7 +158,8 @@ def test_arithmetic_after_an_outcome_is_caught_when_parsing() -> None:
 def test_fitd_plus_two_is_caught_when_parsing() -> None:
     # The design doc's example of misuse.
     with pytest.raises(
-        FormulaCheckError, match=r"'\+' would discard the outcomes 'fitd\.crit' and 'fitd\.tier'"
+        FormulaCheckError,
+        match=r"'\+' would discard the outcomes 'fitd\.critical' and 'fitd\.tier'",
     ):
         Roller([fitd]).parse("3d6 fitd + 2")
 
@@ -240,7 +240,7 @@ def as_outcomes(value: Value) -> dict[str, object]:
 def test_fitd(formula: str, faces: tuple[int, ...], total: int, tier: str, crit: bool) -> None:
     result = roller(*faces).roll(formula)
     assert result == total
-    assert dict(result.outcomes) == {"fitd.tier": tier, "fitd.crit": crit}
+    assert dict(result.outcomes) == {"fitd.tier": tier, "fitd.critical": crit}
 
 
 def test_fitd_record_shows_which_die_counted() -> None:
@@ -296,7 +296,7 @@ def test_fitd_resist(
 ) -> None:
     result = roller(*faces).roll(formula)
     assert result == {"total": total, "fitd.stress": stress}
-    assert dict(result.outcomes) == {"fitd.crit": crit}
+    assert dict(result.outcomes) == {"fitd.critical": crit}
 
 
 def test_fitd_resist_record_shows_which_die_counted() -> None:
@@ -311,7 +311,7 @@ def test_fitd_resist_record_shows_which_die_counted() -> None:
 @pytest.mark.parametrize(
     ("formula", "message"),
     [
-        ("3d6 fitd.resist + 1", r"'\+' would discard the outcome 'fitd\.crit'"),
+        ("3d6 fitd.resist + 1", r"'\+' would discard the outcome 'fitd\.critical'"),
         (
             "3d6 fitd fitd.resist",
             r"'fitd\.resist' needs dice, but its operand \(from 'fitd'\) isn't dice any more",
@@ -345,10 +345,10 @@ def test_fitd_resist_roll_errors(formula: str, message: str) -> None:
         ("3d6kl2+1 pbta", (6, 1, 2), 4, {"pbta.tier": "miss"}),
         ("3d6kh2+1 pbta.adv", (1, 5, 6), 12, {"pbta.tier": "critical"}),
         ("3d6kl2+1 pbta.adv", (6, 5, 5), 11, {"pbta.tier": "strong hit"}),
-        ("3d6kh2 fitd", (6, 1, 4), 6, {"fitd.tier": "full success", "fitd.crit": False}),
-        ("3d6kl1 fitd", (6, 6, 4), 4, {"fitd.tier": "partial success", "fitd.crit": False}),
-        ("3d6kh1 fitd.resist", (6, 6, 4), 6, {"fitd.crit": False}),  # one 6 kept: no crit
-        ("3d6kl2 fitd.resist", (6, 3, 4), 4, {"fitd.crit": False}),
+        ("3d6kh2 fitd", (6, 1, 4), 6, {"fitd.tier": "full success", "fitd.critical": False}),
+        ("3d6kl1 fitd", (6, 6, 4), 4, {"fitd.tier": "partial success", "fitd.critical": False}),
+        ("3d6kh1 fitd.resist", (6, 6, 4), 6, {"fitd.critical": False}),  # one 6 kept: no crit
+        ("3d6kl2 fitd.resist", (6, 3, 4), 4, {"fitd.critical": False}),
         (
             "3d6kh2 check",
             (1, 4, 4),

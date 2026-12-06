@@ -6,9 +6,9 @@ from collections.abc import Callable
 import pytest
 
 from astragal import Result, Roller, RollError
+from astragal._packs import core as core_module
 from astragal.context import RollContext
 from astragal.dice import Die, Face
-from astragal.packs import core as core_module
 from astragal.values import Pool
 from fixed_rng import FixedRng
 

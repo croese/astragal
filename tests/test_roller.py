@@ -1,10 +1,9 @@
 import pytest
 
 from astragal import FormulaSyntaxError, Pack, PackConflictError, Precedence, Roller
+from astragal._packs.core import core
 from astragal.context import RollContext
-from astragal.packs import SHIPPED
-from astragal.packs.core import core
-from astragal.packs.pbta import pbta
+from astragal.packs import SHIPPED, pbta
 from astragal.parser import Parser
 from astragal.values import Value
 

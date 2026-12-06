@@ -3,7 +3,8 @@
 import pytest
 
 from astragal import FormulaCheckError, Roller, verify
-from astragal.packs.fate import DF, fate
+from astragal._packs.fate import DF
+from astragal.packs import fate
 from fixed_rng import FixedRng
 
 MINUS, BLANK, PLUS = 0, 1, 2  # face indexes, for FixedRng

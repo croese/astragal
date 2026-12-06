@@ -11,9 +11,17 @@ rolling more dice) and the values of its operands. Values are either a `Pool` (d
 are still dice) or a `Result` (counters); `as_result` turns a pool into counters.
 """
 
-from astragal import Pack, Precedence, Result, Roller, RollError
-from astragal.context import RollContext
-from astragal.values import Pool, Value, as_result
+from astragal import (
+    Pack,
+    Pool,
+    Precedence,
+    Result,
+    RollContext,
+    Roller,
+    RollError,
+    Value,
+    as_result,
+)
 from fixed_rng import FixedRng
 
 demo = Pack("demo")

@@ -1,8 +1,8 @@
 """Forged in the Dark: roll a pool of d6s and read the highest die.
 
-    3d6 fitd         →  5 (fitd.tier: partial success, fitd.crit: False)
+    3d6 fitd         →  5 (fitd.tier: partial success, fitd.critical: False)
     0d6 fitd         →  rolls 2d6 and reads the *lowest*; no critical possible
-    2d6 fitd.resist  →  4 (fitd.stress: 2, fitd.crit: False)
+    2d6 fitd.resist  →  4 (fitd.stress: 2, fitd.critical: False)
 
 6 is a full success, 4-5 a partial success, 1-3 a failure, and two or more 6s a
 critical. The total is the die that was read; the dice that weren't read are marked as
@@ -67,7 +67,7 @@ def _read(ctx: RollContext, operand: Value, symbol: str) -> _Reading:
     precedence=Precedence.OUTCOME,
     # Its own total (the die it read), two outcomes, and nothing passed through.
     provides={"total"},
-    outcomes={"fitd.tier", "fitd.crit"},
+    outcomes={"fitd.tier", "fitd.critical"},
     keeps=Keeps.NOTHING,
     requires_pool=True,
 )
@@ -81,14 +81,14 @@ def action(ctx: RollContext, operand: Value, arg: int | None) -> Value:
     # can't happen here; Pack.outcome makes the same choice (a RollError) for you.
     if tier is None:
         raise RollError(f"'fitd' has no tier for {result}")
-    return result.with_outcomes({"fitd.tier": tier, "fitd.crit": crit})
+    return result.with_outcomes({"fitd.tier": tier, "fitd.critical": crit})
 
 
 @fitd.postfix(
     "fitd.resist",
     precedence=Precedence.OUTCOME,
     provides={"total", "fitd.stress"},
-    outcomes={"fitd.crit"},
+    outcomes={"fitd.critical"},
     keeps=Keeps.NOTHING,
     requires_pool=True,
 )
@@ -98,7 +98,7 @@ def resist(ctx: RollContext, operand: Value, arg: int | None) -> Value:
     reading = _read(ctx, operand, "fitd.resist")
     stress = -1 if reading.crit else 6 - reading.die
     return Result({"total": reading.die, "fitd.stress": stress}).with_outcomes(
-        {"fitd.crit": reading.crit}
+        {"fitd.critical": reading.crit}
     )
 
 

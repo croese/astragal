@@ -1,6 +1,12 @@
-"""astragal: dice rolling with an extensible formula grammar."""
+"""astragal: dice rolling with an extensible formula grammar.
 
-from astragal.dice import Die, Face
+Everything here is the public API: rolling (`Roller`, `Result`), records (`RollRecord`,
+`verify`) and writing packs (`Pack`, `Die`, `RollContext`, `Pool`, `range_table`, ...).
+Shipped packs load from `astragal.packs`. Other modules are internal and may change.
+"""
+
+from astragal.context import RollContext
+from astragal.dice import Die, Face, RolledDie
 from astragal.errors import (
     FormulaCheckError,
     FormulaSyntaxError,
@@ -17,12 +23,15 @@ from astragal.record import DieRecord, RollRecord, load_records
 from astragal.result import Outcomes, OutcomeValue, Result
 from astragal.rng import HashRng, Rng, new_seed
 from astragal.roller import Roller
+from astragal.rules import DeclaredRule, Rule, RuleInput, first_match, range_table, reads
+from astragal.values import Pool, Value, as_result
 from astragal.verify import Verification, verify
 from astragal.version import __version__
 
 __all__ = [
     "Arg",
     "Contract",
+    "DeclaredRule",
     "Die",
     "DieRecord",
     "Face",
@@ -36,20 +45,30 @@ __all__ = [
     "Outcomes",
     "Pack",
     "PackConflictError",
+    "Pool",
     "Pooled",
     "Precedence",
     "RecordFormatError",
     "Result",
     "Rng",
+    "RollContext",
     "RollError",
     "RollRecord",
+    "RolledDie",
     "Roller",
+    "Rule",
+    "RuleInput",
     "UnknownCounterError",
     "UnknownNameError",
     "UnknownOutcomeError",
+    "Value",
     "Verification",
     "__version__",
+    "as_result",
+    "first_match",
     "load_records",
     "new_seed",
+    "range_table",
+    "reads",
     "verify",
 ]

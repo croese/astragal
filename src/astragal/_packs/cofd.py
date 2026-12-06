@@ -24,12 +24,12 @@ it's a full `@pack.postfix` operator. It reuses core's `explode` for the agains.
 
 from dataclasses import replace
 
+from astragal._packs.core import explode
 from astragal.context import RollContext
 from astragal.dice import Die, RolledDie
 from astragal.errors import RollError
 from astragal.operators import Arg, Keeps, Precedence
 from astragal.pack import Contract, Pack
-from astragal.packs.core import explode
 from astragal.result import Result
 from astragal.values import Pool, Value
 from astragal.version import __version__

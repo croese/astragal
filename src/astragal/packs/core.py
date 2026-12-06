@@ -29,8 +29,8 @@ ARITHMETIC = Contract(requires={TOTAL}, provides={TOTAL}, keeps=Keeps.COUNTERS)
 # `+` joins two pools, which needn't have totals (`2dA+1dP`); otherwise it's arithmetic.
 JOIN = Contract(requires={TOTAL}, provides=(), keeps=Keeps.COUNTERS, pooled=Pooled.JOIN)
 DICE = Contract(requires={TOTAL}, provides={TOTAL}, pooled=Pooled.YES)  # count and sides
-KEEP = Contract(keeps=Keeps.ALL, provides=(), pooled=Pooled.YES)  # a pool in, a pool out
-SUCCESSES = Contract(requires={TOTAL}, provides={"successes"})
+KEEP = Contract(keeps=Keeps.ALL, provides=(), pooled=Pooled.YES, requires_pool=True)  # pool in, out
+SUCCESSES = Contract(requires={TOTAL}, provides={"successes"}, requires_pool=True)
 
 
 # Helpers

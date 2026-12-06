@@ -79,6 +79,7 @@ class Operator:
     outcomes: frozenset[str] = field(default=frozenset())  # outcome names the result has
     keeps: Keeps = Keeps.NOTHING  # what passes through from operands
     pooled: Pooled = Pooled.NO  # whether the result is a pool of dice
+    requires_pool: bool = False  # the operand (an infix operator's left side) must be dice
 
     def __post_init__(self) -> None:
         if not self.symbol:
@@ -98,6 +99,8 @@ class Operator:
             raise ValueError(f"operator {self.symbol!r}: only infix operators have associativity")
         if self.requires is not None and self.kind is Kind.TERM:
             raise ValueError(f"term {self.symbol!r} has no operands, so it can't require names")
+        if self.requires_pool and self.kind is Kind.TERM:
+            raise ValueError(f"term {self.symbol!r} has no operands, so it can't need a pool")
         for name in (*(self.requires or ()), *(self.provides or ()), *self.outcomes):
             if not is_value_name(name):
                 raise ValueError(f"operator {self.symbol!r}: invalid value name {name!r}")

@@ -104,12 +104,18 @@ def test_fallback_die_is_in_the_record() -> None:
     [
         ("7d6 wildsea", "'wildsea' pools are at most 6 dice, but got 7"),
         ("4d8 wildsea", "'wildsea' reads d6s, like '4d6 wildsea'"),
-        ("3 wildsea", "'wildsea' needs dice, like '4d6 wildsea'"),
     ],
 )
 def test_roll_errors(formula: str, message: str) -> None:
     with pytest.raises(RollError, match=re.escape(message)):
         Roller([wildsea], seed="x").roll(formula)
+
+
+def test_the_keyword_needs_dice() -> None:
+    with pytest.raises(
+        FormulaCheckError, match="'wildsea' needs dice, but its operand is a number"
+    ):
+        Roller([wildsea]).parse("3 wildsea")
 
 
 def test_arithmetic_after_the_keyword_is_caught_when_parsing() -> None:

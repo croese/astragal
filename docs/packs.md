@@ -100,9 +100,10 @@ set so far) plus the dice behind it:
 Lantern gives a *spark* when the two dice match:
 
 ```python
-from astragal.rules import RuleInput
+from astragal.rules import RuleInput, reads
 
 
+@reads()  # reads only the dice, no counters: see below
 def spark(roll: RuleInput) -> bool | None:
     if not roll.kept:
         return None  # no dice to look at (see below): leave the outcome unset
@@ -134,18 +135,19 @@ isn't `None`, so a special case can sit in front of a table:
 
 The keyword is [checked when the formula is parsed](#contracts-mistakes-caught-before-rolling)
 if every rule says which counters it reads. `range_table` and `first_match` declare
-theirs; a plain function can't, so a keyword with one is checked only when rolled. A
-formula it can't read is then a `RollError` ("'lantern' can't read this roll: ...").
-
-To declare, give the rule a `requires` attribute. A small class does that and still
-type-checks:
+theirs; a function declares with `@reads(...)`, naming the counters (or earlier
+outcomes) it reads:
 
 ```python
-class Spark:
-    requires: frozenset[str] = frozenset()  # reads only the dice, no counters
-
-    def __call__(self, roll: RuleInput) -> bool | None: ...
+@reads("total", "lantern.flames")
+def blaze(roll: RuleInput) -> bool:
+    return roll["total"] >= 15 and roll["lantern.flames"] > 0
 ```
+
+`@reads()` with no names, as on `spark`, is a rule that reads only the dice. With every
+rule declared, `3dW lantern` fails when parsing ("'lantern' needs 'total'"), because the
+wick dice have no total. A keyword with an undeclared rule is checked only when rolled,
+where a formula it can't read is a `RollError` ("'lantern' can't read this roll: ...").
 
 ## A die of your own
 
@@ -201,6 +203,7 @@ from astragal.values import Pool, Value
     provides={"lantern.flames"},
     outcomes={"lantern.lit"},
     keeps=Keeps.NOTHING,
+    requires_pool=True,
 )
 def gutter(ctx: RollContext, operand: Value, arg: int | None) -> Value:
     if not isinstance(operand, Pool):
@@ -313,10 +316,15 @@ error: 'lantern.gutter' needs 'lantern.flames' and 'lantern.smoke', but its oper
 | Key | Says | Example |
 |---|---|---|
 | `requires` | names each operand must have | `{"total"}`: `d` needs numbers on both sides |
+| `requires_pool` | the operand must be dice; for an infix operator, its left side | `True` for `kh`, `>=`, `fitd`, `lantern.gutter` |
 | `provides` | counters the result has | `{"successes"}` for `>=` |
 | `outcomes` | outcome names the result has | `{"lantern.lit"}` |
 | `keeps` | what passes through from the operands: `Keeps.NOTHING` (only what you provide), `Keeps.COUNTERS` (counters merge in, as for `+`) or `Keeps.ALL` (outcomes too, as for `kh`) | `Keeps.NOTHING` |
 | `pooled` | whether the result is still dice: `Pooled.NO` (the default), `Pooled.YES` (`d`, `kh`) or `Pooled.JOIN` (only `+`) | `Pooled.YES` for an operator that returns a pool |
+
+**Declare `pooled=Pooled.YES` if your operator returns a pool.** The checker takes an
+operator that declares a result but not `pooled` to return counters, so a `kh` after it
+would be refused: "'kh' needs dice, but its operand (from 'x') isn't dice any more".
 
 An operator that declares no result (no `provides`, `outcomes`, `keeps` or `pooled`) is
 *unknown* to the checker, and checks that depend on it are skipped: the checker only

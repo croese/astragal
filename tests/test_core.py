@@ -117,13 +117,19 @@ def test_keep_ties_keep_earlier_dice() -> None:
         ("(0-2)d6", r"negative number of dice \(-2\)"),
         ("1001d6", "more than 1000 dice"),
         ("600d6+600d6", "more than 1000 dice"),  # the limit is per roll, not per term
-        ("5kh1", "'kh' needs dice on its left, but got the number 5"),
-        ("(2d6+1)kh1", "'kh' needs dice"),  # after arithmetic, it's no longer a pool
     ],
 )
 def test_roll_errors(formula: str, message: str) -> None:
     with pytest.raises(RollError, match=message):
         Roller(seed="errors").roll(formula)
+
+
+def test_operators_still_check_for_dice_when_rolled() -> None:
+    # The parse-time check skips operands of unknown shape, so the operators keep their
+    # own check: called directly here, with a number where dice should be.
+    ctx = RollContext(FixedRng(), max_dice=10)
+    with pytest.raises(RollError, match="'kh' needs dice on its left, but got the number 5"):
+        core_module.keep_highest(ctx, Result({"total": 5}), 1)
 
 
 def test_empty_pool_of_symbol_dice_has_zero_counters() -> None:

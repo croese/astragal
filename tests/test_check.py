@@ -48,12 +48,18 @@ ROLLER = Roller([pbta, loose])
         ),
         ("-(4d6>=5)", "'-' needs 'total', but its operand (from '>=') has only 'successes'", 0),
         ("2d6<=3+1", "'+' needs 'total', but its left side (from '<=') has only 'successes'", 6),
-        # kh keeps everything, so the shape flows through it and the source updates.
+        # Operators that read dice need a pool (requires_pool).
+        ("5kh1", "'kh' needs dice, but its operand is a number", 1),
+        ("(2d6+1)kh1", "'kh' needs dice, but its operand (from '+') isn't dice any more", 7),
         (
             "(4d6>=5)kh1+1",
-            "'+' needs 'total', but its left side (from 'kh') has only 'successes'",
-            11,
+            "'kh' needs dice, but its operand (from '>=') isn't dice any more",
+            8,
         ),
+        ("3!", "'!' needs dice, but its operand is a number", 1),
+        ("(1d6*2)r1", "'r' needs dice, but its operand (from '*') isn't dice any more", 7),
+        ("5>=3", "'>=' needs dice, but its left side is a number", 1),
+        ("(2d6 pbta)kh1", "'kh' needs dice, but its operand (from 'pbta') isn't dice any more", 10),
         # Outcome keywords declare requires from their rules: range_table reads total.
         (
             "4d6>=5 pbta",
@@ -114,6 +120,10 @@ def test_caret_points_at_the_operator() -> None:
         "(2d6+1d8)kh1",
         "(2d6+1d8)>=8",
         "(2d6+1d8)kh1+2",
+        "4d6kh3kl1",  # kh returns dice, so kl can read them
+        "(2d6+1d8)!kh1>=4",
+        "2d6r1!",
+        "(5)same kh1",  # unknown shape: not checked when parsing
     ],
 )
 def test_valid_formulas_pass(formula: str) -> None:
@@ -166,6 +176,8 @@ def test_operator_contract_validation() -> None:
         op(pooled=Pooled.YES)
     with pytest.raises(ValueError, match="only infix operators join pools"):
         op(provides=frozenset(), pooled=Pooled.JOIN)
+    with pytest.raises(ValueError, match="has no operands, so it can't need a pool"):
+        Operator(symbol="x", kind=Kind.TERM, precedence=1, pack="p", requires_pool=True)
     with pytest.raises(ValueError, match="invalid value name 'bad name'"):
         op(requires=frozenset({"bad name"}))
     with pytest.raises(ValueError, match=r"'p\.x' can't be both"):
@@ -233,5 +245,7 @@ def test_core_contracts() -> None:
         Pooled.JOIN,
     )
     assert by_symbol["d", Kind.INFIX].pooled is Pooled.YES
+    needing = {o.symbol for o in core.operators if o.requires_pool}
+    assert needing == {"kh", "kl", "!", "r", "ro", ">=", "<="}
     assert by_symbol["kh", Kind.POSTFIX].keeps is Keeps.ALL
     assert by_symbol[">=", Kind.INFIX].provides == frozenset({"successes"})

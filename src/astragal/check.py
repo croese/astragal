@@ -10,7 +10,8 @@ operator whose contract doesn't fit:
     3d6 fitd + 2   '+' would discard the outcome 'fitd.tier' (from 'fitd')
 
 A shape also says whether the value is still a pool of dice, because `+` joins two
-pools without needing totals (`2dA+1dP`), but needs a total on both sides otherwise.
+pools without needing totals (`2dA+1dP`), but needs a total on both sides otherwise, and
+because operators like `kh` need dice (`requires_pool`): `(2d6+1)kh1` is a mistake.
 
 Operators that don't declare a result make their shape *unknown* (None), and checks that
 depend on an unknown shape are skipped: the checker only reports what it knows is wrong.
@@ -71,6 +72,13 @@ def _apply(
     # Pools that join needn't meet `requires`. An unknown side might be a pool, so it
     # doesn't rule joining out: the check only reports what it knows is wrong.
     joins = op.pooled is Pooled.JOIN and all(shape is None or shape.pool for _, shape in operands)
+    if op.requires_pool and operands:
+        where, shape = operands[0]  # the operand, or an infix operator's left side
+        if shape is not None and not shape.pool:
+            what = (
+                "is a number" if shape is NUMBER else f"(from {shape.source}) isn't dice any more"
+            )
+            raise fail(f"{op.symbol!r} needs dice, but its {where} {what}")
     for where, shape in operands:
         if shape is None:
             continue  # unknown: nothing to check against

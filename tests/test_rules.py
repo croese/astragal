@@ -1,5 +1,6 @@
 import pytest
 
+from astragal import FormulaCheckError, Pack, Roller
 from astragal.context import RollContext
 from astragal.dice import Die
 from astragal.errors import UnknownCounterError
@@ -9,6 +10,7 @@ from astragal.rules import (
     first_match,
     parse_range,
     range_table,
+    reads,
     rule_requires,
 )
 from astragal.values import Pool
@@ -210,3 +212,55 @@ def test_first_match_requires() -> None:
 def test_first_match_needs_a_rule() -> None:
     with pytest.raises(ValueError, match="at least one rule"):
         first_match()
+
+
+# reads: declaring what a rule function reads
+
+
+@reads("total")
+def high(roll: RuleInput) -> bool:
+    return roll["total"] >= 10
+
+
+@reads()
+def doubles(roll: RuleInput) -> bool:
+    values = [d.face.value for d in roll.kept]
+    return len(values) != len(set(values))
+
+
+def test_reads_declares_and_still_calls() -> None:
+    assert rule_requires(high) == frozenset({"total"})
+    assert rule_requires(doubles) == frozenset()  # reads only the dice
+    assert high(RuleInput({"total": 12})) is True
+    assert doubles(pool_input(3, 3)) is True
+
+
+def test_reads_repr_names_the_function() -> None:
+    assert repr(high) == "reads('total')(high)"
+    assert repr(doubles) == "reads()(doubles)"
+
+
+def test_reads_rejects_bad_names() -> None:
+    with pytest.raises(ValueError, match="reads: invalid value name 'bad name'"):
+        reads("bad name")
+
+
+def test_reads_combines_with_first_match() -> None:
+    assert rule_requires(first_match(doubles, high)) == frozenset({"total"})
+
+
+def test_a_keyword_with_declared_rules_is_checked_when_parsing() -> None:
+    pack = Pack("declared")
+    pack.outcome("hi", rules={"declared.high": high, "declared.doubles": doubles})
+    (keyword,) = pack.operators
+    assert keyword.requires == frozenset({"total"})
+    with pytest.raises(FormulaCheckError, match="'hi' needs 'total'"):
+        Roller([pack]).parse("4d6>=3 hi")
+    assert Roller([pack]).parse("2d6 hi")
+
+
+def test_an_undeclared_rule_leaves_the_keyword_unchecked() -> None:
+    pack = Pack("undeclared")
+    pack.outcome("hi", rules={"undeclared.high": lambda roll: roll["total"] >= 10})
+    (keyword,) = pack.operators
+    assert keyword.requires is None

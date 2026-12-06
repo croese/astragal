@@ -35,6 +35,7 @@ HIT = 5  # each die showing this or more is a hit
     provides={"successes"},
     outcomes={"sr.glitch", "sr.critical_glitch"},
     keeps=Keeps.NOTHING,
+    requires_pool=True,
 )
 def success_test(ctx: RollContext, operand: Value, limit: int | None) -> Value:
     if not isinstance(operand, Pool):

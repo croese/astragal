@@ -74,7 +74,6 @@ def test_explode_uses_the_last_face_of_any_die() -> None:
         ("1d1!", "'!' would explode every face of d1 forever"),
         ("2d6!1", "'!1' would explode every face of d6 forever"),
         ("2d6!0", "'!0' would explode every face of d6 forever"),
-        ("3!", "'!' needs dice on its left"),
     ],
 )
 def test_explode_errors(formula: str, message: str) -> None:
@@ -152,7 +151,6 @@ def test_dropped_dice_arent_rerolled() -> None:
     [
         ("1d6r6", "'r6' would reroll every face of d6 forever"),
         ("1d1r1", "'r1' would reroll every face of d1 forever"),
-        ("3r1", "'r' needs dice on its left"),
     ],
 )
 def test_reroll_errors(formula: str, message: str) -> None:

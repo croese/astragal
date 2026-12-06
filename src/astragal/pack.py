@@ -41,11 +41,18 @@ class TermImpl(Protocol):
 class Contract(TypedDict, total=False):
     """What an operator may declare for checking at parse time (all optional).
 
-    requires: names each operand must have, e.g. {"total"}
-    provides: counters the result has, e.g. {"successes"}
-    outcomes: outcome names the result has; must start with the pack's name
-    keeps:    what passes through from operands (Keeps.NOTHING, COUNTERS or ALL)
-    pooled:   whether the result is still a pool of dice (Pooled.NO, YES or JOIN)
+    About the operands:
+
+    requires:      names each operand must have, e.g. {"total"}
+    requires_pool: whether the operand must be dice, as for `kh` (for an infix
+                   operator, its left side: `8d10>=8`)
+
+    About the result:
+
+    provides:      counters the result has, e.g. {"successes"}
+    outcomes:      outcome names the result has; must start with the pack's name
+    keeps:         what passes through from operands (Keeps.NOTHING, COUNTERS or ALL)
+    pooled:        whether the result is still a pool of dice (Pooled.NO, YES or JOIN)
 
     An operator that declares none of provides/outcomes/keeps/pooled has an *unknown* result,
     and checks that depend on it are skipped. See check.py.
@@ -56,6 +63,7 @@ class Contract(TypedDict, total=False):
     outcomes: Collection[str]
     keeps: Keeps
     pooled: Pooled
+    requires_pool: bool
 
 
 class Pack:
@@ -368,6 +376,7 @@ class Pack:
             outcomes=outcomes,
             keeps=contract.get("keeps", Keeps.NOTHING),
             pooled=contract.get("pooled", Pooled.NO),
+            requires_pool=contract.get("requires_pool", False),
         )
 
     def _claim(self, op: Operator) -> None:

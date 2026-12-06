@@ -123,13 +123,24 @@ def test_rote_only_rerolls_kept_dice() -> None:
         ("4d10 cofd 12", "'cofd 12': agains go from 8"),
         ("4d10 cofd.rote 7", "'cofd.rote 7': agains go from 8"),
         ("4d6 cofd", "'cofd' reads d10s, like '8d10 cofd'"),
-        ("3 cofd", "'cofd' needs dice, like '8d10 cofd'"),
-        ("(4d10+1) cofd", "'cofd' needs dice"),
     ],
 )
 def test_roll_errors(formula: str, message: str) -> None:
     with pytest.raises(RollError, match=re.escape(message)):
         Roller([cofd], seed="x").roll(formula)
+
+
+@pytest.mark.parametrize(
+    ("formula", "message"),
+    [
+        ("3 cofd", "'cofd' needs dice, but its operand is a number"),
+        ("(4d10+1) cofd", "'cofd' needs dice, but its operand (from '+') isn't dice any more"),
+        ("3 cofd.rote", "'cofd.rote' needs dice, but its operand is a number"),
+    ],
+)
+def test_keywords_need_dice(formula: str, message: str) -> None:
+    with pytest.raises(FormulaCheckError, match=re.escape(message)):
+        Roller([cofd]).parse(formula)
 
 
 def test_arithmetic_after_the_keyword_is_caught_when_parsing() -> None:

@@ -17,6 +17,7 @@ from itertools import pairwise
 from typing import Self
 
 from astragal.dice import RolledDie
+from astragal.names import is_value_name
 from astragal.result import TOTAL, OutcomeValue, Result
 from astragal.values import Pool, Value, as_result
 
@@ -66,10 +67,50 @@ type Rule = Callable[[RuleInput], OutcomeValue | None]
 def rule_requires(rule: Rule) -> frozenset[str] | None:
     """The counters a rule declares it reads, or None if it doesn't declare any.
 
-    `range_table` and `first_match` declare theirs; a plain function or lambda can't.
+    `range_table` and `first_match` declare theirs; a function declares with `@reads`.
     """
     needed = getattr(rule, "requires", None)
     return frozenset(needed) if needed is not None else None
+
+
+# reads
+
+
+@dataclass(frozen=True)
+class DeclaredRule:
+    """A rule function and the names it reads. Build it with `reads`."""
+
+    func: Rule
+    requires: frozenset[str]
+
+    def __call__(self, roll: RuleInput) -> OutcomeValue | None:
+        return self.func(roll)
+
+    def __repr__(self) -> str:
+        names = ", ".join(repr(name) for name in sorted(self.requires))
+        return f"reads({names})({getattr(self.func, '__qualname__', self.func)!s})"
+
+
+def reads(*names: str) -> Callable[[Rule], DeclaredRule]:
+    """Declare the counters (or earlier outcomes) a rule function reads::
+
+        @reads("total")
+        def high(roll: RuleInput) -> bool:
+            return roll["total"] >= 10
+
+    A keyword whose rules all declare is checked when the formula is parsed, so
+    `3dS mine` fails before rolling if the roll has no total. `@reads()` with no names is
+    a rule that reads only the dice. The decorated rule can still be called directly.
+    """
+    bad = [name for name in names if not is_value_name(name)]
+    if bad:
+        raise ValueError(f"reads: invalid value name {bad[0]!r}")
+    needed = frozenset(names)
+
+    def declare(func: Rule) -> DeclaredRule:
+        return DeclaredRule(func, needed)
+
+    return declare
 
 
 # range_table

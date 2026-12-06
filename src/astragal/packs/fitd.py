@@ -69,6 +69,7 @@ def _read(ctx: RollContext, operand: Value, symbol: str) -> _Reading:
     provides={"total"},
     outcomes={"fitd.tier", "fitd.crit"},
     keeps=Keeps.NOTHING,
+    requires_pool=True,
 )
 def action(ctx: RollContext, operand: Value, arg: int | None) -> Value:
     reading = _read(ctx, operand, "fitd")
@@ -89,6 +90,7 @@ def action(ctx: RollContext, operand: Value, arg: int | None) -> Value:
     provides={"total", "fitd.stress"},
     outcomes={"fitd.crit"},
     keeps=Keeps.NOTHING,
+    requires_pool=True,
 )
 def resist(ctx: RollContext, operand: Value, arg: int | None) -> Value:
     """A resistance roll: the stress it costs is 6 minus the die read, and a critical

@@ -43,7 +43,10 @@ NO_AGAIN = 11  # `cofd 11`: no face reaches it, so nothing rolls again
 
 # Successes, the tier, whether a chance die was rolled; nothing passes through.
 CONTRACT = Contract(
-    provides={"successes"}, outcomes={"cofd.tier", "cofd.chance"}, keeps=Keeps.NOTHING
+    provides={"successes"},
+    outcomes={"cofd.tier", "cofd.chance"},
+    keeps=Keeps.NOTHING,
+    requires_pool=True,
 )
 
 

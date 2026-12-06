@@ -45,12 +45,16 @@ def test_success_test(
     ("formula", "message"),
     [
         ("4d10 sr", "'sr' reads d6s, like '12d6 sr'"),
-        ("3 sr", "'sr' needs dice, like '12d6 sr'"),
     ],
 )
 def test_roll_errors(formula: str, message: str) -> None:
     with pytest.raises(RollError, match=re.escape(message)):
         Roller([sr], seed="x").roll(formula)
+
+
+def test_the_keyword_needs_dice() -> None:
+    with pytest.raises(FormulaCheckError, match=re.escape("'sr' needs dice, but its operand")):
+        Roller([sr]).parse("(12d6+1) sr")
 
 
 def test_arithmetic_after_the_keyword_is_caught_when_parsing() -> None:

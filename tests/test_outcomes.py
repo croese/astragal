@@ -263,8 +263,8 @@ def test_fitd_needs_d6s() -> None:
 
 
 def test_fitd_needs_dice() -> None:
-    with pytest.raises(RollError, match="'fitd' needs dice"):
-        Roller([fitd]).roll("3 fitd")
+    with pytest.raises(FormulaCheckError, match="'fitd' needs dice, but its operand is a number"):
+        Roller([fitd]).parse("3 fitd")
 
 
 def test_fitd_reads_a_joined_pool() -> None:
@@ -314,8 +314,9 @@ def test_fitd_resist_record_shows_which_die_counted() -> None:
         ("3d6 fitd.resist + 1", r"'\+' would discard the outcome 'fitd\.crit'"),
         (
             "3d6 fitd fitd.resist",
-            r"'fitd\.resist' would discard the outcomes 'fitd\.crit' and 'fitd\.tier'",
+            r"'fitd\.resist' needs dice, but its operand \(from 'fitd'\) isn't dice any more",
         ),
+        ("3 fitd.resist", r"'fitd\.resist' needs dice, but its operand is a number"),
     ],
 )
 def test_fitd_resist_mistakes_are_caught_when_parsing(formula: str, message: str) -> None:
@@ -327,7 +328,6 @@ def test_fitd_resist_mistakes_are_caught_when_parsing(formula: str, message: str
     ("formula", "message"),
     [
         ("2d8 fitd.resist", "'fitd.resist' reads d6s, like '3d6 fitd.resist'"),
-        ("3 fitd.resist", "'fitd.resist' needs dice, like '3d6 fitd.resist'"),
     ],
 )
 def test_fitd_resist_roll_errors(formula: str, message: str) -> None:

@@ -52,6 +52,7 @@ def _tier(total: int) -> str:
     provides={"total"},
     outcomes={"wildsea.tier", "wildsea.twist", "wildsea.fallback"},
     keeps=Keeps.NOTHING,
+    requires_pool=True,
 )
 def action(ctx: RollContext, operand: Value, cut: int | None) -> Value:
     if not isinstance(operand, Pool):

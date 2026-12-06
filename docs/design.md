@@ -114,7 +114,7 @@ formula string
   - A record with no seed (a custom `Rng`), an unknown generator, a pack that isn't available, or a formula that no longer parses or rolls can't be repeated: `ok` is False and `replay` is None.
   - The replay uses the dice limit too (`max_dice=`, default 1000), so an untrusted record can't make the verifier roll without bound.
 - Several records in one file are **JSON Lines** (one record per line), which `load_records` reads, along with a single pretty-printed record. The CLI writes them with `--json` and checks a file with `--verify FILE` (`-` for stdin), exiting 1 if any record doesn't match.
-- Optional later: commit-reveal (publish a hash of the seed before rolling) for play-by-post fairness.
+- Optional later: commit-reveal (publish a hash of the seed before rolling) for play-by-post fairness; see the [roadmap](#roadmap-after-010).
 
 ## System notes
 
@@ -138,14 +138,45 @@ formula string
   - With nothing to read (no dice, a cut that removes them all, or no kept dice), the rulebook's rule for having nothing to draw from applies: roll 1d6 and count a triumph as a conflict (`wildsea.fallback`). That die isn't cut.
   - More than 6 kept dice is an error.
 
-## Possible later addition (not in the initial project)
-
-- An optional `[rules]` extra using the `rule-engine` PyPI package, so users can write interpret rules as safe string expressions (e.g. from YAML). It would be a thin adapter that compiles a string to a callable. That's possible without core changes as long as rules are callables and counters are readable as a mapping with declared names. Note: dotted names like `sr.ones` clash with its attribute syntax and would need mapping.
-
 ## Known gaps
+
+Both are scheduled for step 6, before the first release.
 
 - **Pool operators don't check for a pool at parse time.** `(2d6+1)kh1` fails only when rolled ("'kh' needs dice on its left"), though the checker now knows whether a value is a pool (the `pooled` contract key). A contract key saying "the operand must be a pool" (for `kh`, `kl`, `!`, `r`, `ro`, `>=`, `<=` and pool-reading packs like FitD) would move these to parse time. Found in step 5, piece 2.
 - **A plain function can't declare what it reads.** `pack.outcome` checks a keyword when parsing only if every rule declares `requires`; `range_table` and `first_match` do, but a function needs a class with a `requires` attribute to pass strict mypy (see packs.md). A small decorator (`@reads("total")`) would make that easier. Found while writing the pack guide in step 5, piece 8.
+
+## Roadmap (after 0.1.0)
+
+Ideas that came up while building, kept for later. None is promised; each would be an addition, not a breaking change, unless it says otherwise.
+
+**Notation**
+
+- **Letter operators straight after a named die**: `4dFkh2` is one unknown word today, so it needs a space (`4dF kh2`). The lexer could let a letter symbol match inside a word when the rest of the word is itself a known symbol.
+- **`d%`** for a d100, as a term and a postfix operator (`d%`, `2d%`), which some players write.
+- **d66 and table rolls**: two d6 read as tens and units (11–66), for random tables like the Wildsea's weather table.
+- **Named values** like `2d6+@might`, so a formula can refer to a character's stats instead of their numbers.
+- **Bare decorators** (`@pack.term` without parentheses); see [Decorators and registries](#decorators-and-registries).
+
+**Packs**
+
+- **Fate shifts**: `4dF+3 fate 2` reports the shifts against a difficulty of 2 (here 1, or a tie or a failure), next to the ladder. Invoking aspects stays out of scope.
+- **Genesys**: upgrading and downgrading dice (ability to proficiency, difficulty to challenge), and the Force die from the Star Wars games. A Force die would need a name that doesn't clash with Fate's `dF`.
+- **FitD position and effect**, as labels on the record rather than dice rules.
+- **CofD pools below zero**: `(3-5)d10 cofd` is an error from core's `d`; the pack could treat a negative count as a chance die, like `0d10`.
+- **Old World of Darkness**, with a difficulty per roll and 1s cancelling successes, as its own pack.
+- **Rules to confirm against the books**, each a one-line change if wrong: a CofD chance die showing 10 doesn't roll again; Shadowrun's Rule of Six dice count towards glitches; the Wildsea's 6-dice limit counts kept dice (`8d6kh6 wildsea` is allowed), not dice rolled.
+
+**Command line**
+
+- **A short display for symbol dice**, e.g. `P: AA` for a proficiency die showing two advantages, since `genesys.proficiency: advantage+advantage` makes long lines. Records keep the full names.
+- **Fewer "did you mean" suggestions** as more packs ship: `pbat` already suggests `pbta`, `pbta.adv` and `fate`. Showing only the closest, or only those within the same pack, would keep hints short.
+
+**Records and rules**
+
+- **Commit-reveal**: publish a hash of the seed before rolling, so a play-by-post player can show they didn't pick a favourable seed.
+- **An optional `[rules]` extra** using the `rule-engine` PyPI package, so users can write interpret rules as safe string expressions (e.g. from YAML). It would be a thin adapter that compiles a string to a callable. That's possible without core changes as long as rules are callables and counters are readable as a mapping with declared names. Note: dotted names like `sr.ones` clash with its attribute syntax and would need mapping.
+
+Probability analysis (exact distributions) stays a non-goal; libraries like `icepool` and `dyce` do it well.
 
 ## Tooling
 
@@ -170,3 +201,9 @@ formula string
 3. Outcome tiers (interpret stage, `range_table`, callable rules)
 4. Reproducible records (seeded RNG, record format, `verify`)
 5. Packs: PbtA and FitD (simple, test the tier design) → Fate → Chronicles of Darkness and Shadowrun 5e → Genesys → The Wildsea. First versions of PbtA and FitD already ship from step 3 (`astragal.packs.pbta`, `astragal.packs.fitd`), so step 5 polishes them (PbtA's 12+ advanced tier, FitD resistance rolls) before moving on. Pack keywords beyond the pack's own name are dotted (`pbta.adv`, `fitd.resist`). The planned Python helpers like `fitd.action(n)` were dropped: a formula string is the API, and records and `verify` need one anyway. Step 5 first adds the core pieces the packs need (exploding and rerolling, named dice, `+` joining pools) and ends with a guide for pack authors ([packs.md](packs.md)).
+6. First release, 0.1.0, on PyPI. The library covers its three goals, so the work is deciding what's public and documenting it, after closing the known gaps.
+   - **Known gaps first** (see [Known gaps](#known-gaps)): operators that need a pool say so in their contract, so `(2d6+1)kh1` and `(2d6+1) fitd` fail when parsed; and a `@reads(...)` decorator lets a plain rule function declare what it reads. Both are additions to the pack API, so they go in before it's published.
+   - **Public API:** everything a library user or pack author needs is importable from `astragal` itself, including the pack-guide names that today come from submodules (`RollContext`, `Pool`, `Value`, `as_result`, `RuleInput`, `range_table`, `first_match`). The top-level names, the record format (`astragal-record/1`) and the generator (`sha256-ctr/1`) are the public interface; submodules are internal.
+   - **Command line:** installed as `astragal` (`[project.scripts]`), with `python -m astragal` still working. `--json` records are the format for programs; the text output is for people and may change.
+   - **Docs:** a README for PyPI with absolute links, a CLI guide (`docs/cli.md`) and a changelog.
+   - **Versioning:** 0.x follows semantic versioning loosely: a minor version may break the API, and the changelog says how. Records stay verifiable across versions, since the generator is pinned by name.

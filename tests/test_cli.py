@@ -36,10 +36,50 @@ def test_main_seed_repeats(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_main_reports_errors_and_keeps_going(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["3d6 fitd", "3d0", "1+1"]) == 1
+    assert main(["3d6 nope", "3d0", "1+1"]) == 1
     out, err = capsys.readouterr()
     assert out == "1+1 → 2\n"
     assert err == (
-        "error: unknown operator 'fitd'\n  3d6 fitd\n      ^\n"
+        "error: unknown operator 'nope'\n  3d6 nope\n      ^\n"
         "error: 3d0: a die needs at least 1 side, got d0\n"
     )
+
+
+def test_shipped_packs_load_by_default(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["--seed", "1", "2d6+1 pbta", "3d6 fitd"]) == 0
+    out = capsys.readouterr().out
+    assert "pbta.tier: " in out
+    assert "fitd.tier: " in out
+
+
+def test_pack_option_restricts(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["--pack", "pbta", "2d6 pbta", "3d6 fitd"]) == 1
+    out, err = capsys.readouterr()
+    assert "pbta.tier" in out
+    assert "unknown operator 'fitd'" in err
+
+
+def test_pack_option_loads_your_own(capsys: pytest.CaptureFixture[str]) -> None:
+    # Any importable module works; here, a test module that defines a pack.
+    assert main(["--pack", "test_example_pack:demo", "--seed", "3", "adv d20"]) == 0
+    assert capsys.readouterr().out.startswith("adv d20 → ")
+
+
+@pytest.mark.parametrize(
+    ("spec", "message"),
+    [
+        ("nope", "no shipped pack called 'nope'; choose from pbta, fitd"),
+        ("no_such_module:pack", "can't load pack 'no_such_module:pack'"),
+        ("astragal:nothing", "can't load pack 'astragal:nothing'"),
+        ("astragal:Roller", "'astragal:Roller' is a type, not a Pack"),
+        ("core", "no shipped pack called 'core'"),
+        ("astragal.packs.core:core", "'core' is loaded twice (core is always loaded)"),
+    ],
+)
+def test_bad_pack_option_is_a_usage_error(
+    spec: str, message: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as info:
+        main(["--pack", spec, "1"])
+    assert info.value.code == 2
+    assert message in capsys.readouterr().err

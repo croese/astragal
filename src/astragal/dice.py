@@ -5,12 +5,8 @@ from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import overload
 
+from astragal.names import is_value_name
 from astragal.rng import Rng
-
-
-def is_counter_name(name: str) -> bool:
-    """Core names are plain identifiers (`total`); pack names are dotted (`wod.successes`)."""
-    return all(part.isidentifier() for part in name.split("."))
 
 
 @dataclass(frozen=True)
@@ -30,7 +26,7 @@ class Face:
         if not self.label:
             raise ValueError("face label must not be empty")
         for name in self.counters:
-            if not is_counter_name(name):
+            if not is_value_name(name):
                 raise ValueError(f"face {self.label!r}: invalid counter name {name!r}")
         # Copy into a read-only view, so changing the caller's dict can't change the face.
         # The dataclass is frozen, so assigning needs object.__setattr__.

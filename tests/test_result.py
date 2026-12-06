@@ -2,7 +2,7 @@ import operator
 
 import pytest
 
-from astragal.errors import UnknownCounterError
+from astragal.errors import UnknownCounterError, UnknownOutcomeError
 from astragal.result import Result
 
 PLAIN = Result({"total": 13})
@@ -94,3 +94,84 @@ def test_display() -> None:
     assert str(PLAIN) == "13"
     assert str(POOL) == "successes=3, ones=1"
     assert f"{POOL}" == "successes=3, ones=1"
+
+
+# Outcomes
+
+TIERED = Result({"total": 9}, outcomes={"pbta.tier": "weak hit", "pbta.advanced": False})
+
+
+def test_outcomes_are_separate_from_counters() -> None:
+    assert TIERED.outcomes["pbta.tier"] == "weak hit"
+    assert list(TIERED) == ["total"]  # iterating a result only sees counters
+    assert "pbta.tier" not in TIERED
+    assert TIERED == 9  # still int-like
+
+
+def test_no_outcomes_by_default() -> None:
+    assert PLAIN.outcomes == {}
+    assert len(PLAIN.outcomes) == 0
+
+
+def test_outcome_values_can_be_str_bool_or_int() -> None:
+    result = Result({}, outcomes={"x.label": "partial", "x.crit": True, "x.stress": 2})
+    assert dict(result.outcomes) == {"x.label": "partial", "x.crit": True, "x.stress": 2}
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "error"),
+    [({"bad name": "x"}, ValueError), ({"x.y": 1.5}, TypeError), ({"x.y": None}, TypeError)],
+)
+def test_validates_outcomes(outcomes: dict[str, object], error: type[Exception]) -> None:
+    with pytest.raises(error):
+        Result({}, outcomes=outcomes)  # type: ignore[arg-type]
+
+
+def test_outcomes_are_read_only_copies() -> None:
+    source = {"pbta.tier": "miss"}
+    result = Result({"total": 3}, outcomes=source)
+    source["pbta.tier"] = "strong hit"
+    assert result.outcomes["pbta.tier"] == "miss"
+    with pytest.raises(TypeError):
+        result.outcomes["pbta.tier"] = "x"  # type: ignore[index]
+
+
+def test_unknown_outcome_names_what_exists() -> None:
+    with pytest.raises(UnknownOutcomeError) as info:
+        TIERED.outcomes["pbta.teir"]
+    assert str(info.value) == (
+        "result has no outcome 'pbta.teir' (it has: 'pbta.tier', 'pbta.advanced')"
+    )
+    assert isinstance(info.value, KeyError)
+
+
+def test_a_name_cannot_be_counter_and_outcome() -> None:
+    with pytest.raises(ValueError, match="'total' can't be both"):
+        Result({"total": 1}, outcomes={"total": "x"})
+
+
+def test_with_outcomes_adds_to_a_copy() -> None:
+    more = TIERED.with_outcomes({"pbta.crit": True})
+    assert dict(more.outcomes) == {
+        "pbta.tier": "weak hit",
+        "pbta.advanced": False,
+        "pbta.crit": True,
+    }
+    assert "pbta.crit" not in TIERED.outcomes
+    with pytest.raises(ValueError, match=r"'pbta\.tier' is already set"):
+        TIERED.with_outcomes({"pbta.tier": "miss"})
+
+
+def test_equality_with_outcomes() -> None:
+    same = Result({"total": 9}, outcomes={"pbta.tier": "weak hit", "pbta.advanced": False})
+    assert same == TIERED
+    assert Result({"total": 9}) != TIERED  # result vs result: outcomes count
+    assert TIERED == {"total": 9}  # a plain dict describes counters only
+
+
+def test_display_with_outcomes() -> None:
+    assert repr(Result({"total": 9}, outcomes={"pbta.tier": "weak hit"})) == (
+        "Result({'total': 9}, outcomes={'pbta.tier': 'weak hit'})"
+    )
+    assert str(TIERED) == "9 (pbta.tier: weak hit, pbta.advanced: False)"
+    assert f"{TIERED:>3}" == "  9"  # a format spec still formats the total

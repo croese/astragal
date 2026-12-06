@@ -2,9 +2,13 @@
 
 Nodes are immutable. ``str(node)`` gives a compact S-expression, e.g. ``3d6+2`` is
 ``(+ (d 3 6) 2)``, which makes parse results easy to read and to assert on in tests.
+
+Each node records ``pos``, where it starts in the formula (for an operator node, where
+its symbol is), so errors found after parsing can still point at the right place.
+``pos`` is ignored by ``==``, so trees compare by shape and content only.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from astragal.operators import Operator
 
@@ -15,6 +19,7 @@ type Expr = Number | Prefix | Infix | Postfix
 @dataclass(frozen=True)
 class Number:
     value: int
+    pos: int = field(default=0, compare=False)
 
     def __str__(self) -> str:
         return str(self.value)
@@ -24,6 +29,7 @@ class Number:
 class Prefix:
     op: Operator
     operand: Expr
+    pos: int = field(default=0, compare=False)
 
     def __str__(self) -> str:
         return f"({self.op.symbol} {self.operand})"
@@ -34,6 +40,7 @@ class Infix:
     op: Operator
     left: Expr
     right: Expr
+    pos: int = field(default=0, compare=False)
 
     def __str__(self) -> str:
         return f"({self.op.symbol} {self.left} {self.right})"
@@ -44,6 +51,7 @@ class Postfix:
     op: Operator
     operand: Expr
     arg: int | None = None
+    pos: int = field(default=0, compare=False)
 
     def __str__(self) -> str:
         if self.arg is None:

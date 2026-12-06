@@ -1,7 +1,9 @@
 """Operator descriptions: the syntax a pack adds to the formula grammar."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import IntEnum, StrEnum
+
+from astragal.names import is_value_name
 
 
 class Kind(StrEnum):
@@ -34,6 +36,14 @@ class Precedence(IntEnum):
     DICE = 60  # d
 
 
+class Keeps(StrEnum):
+    """Which of an operand's values pass through to an operator's result."""
+
+    NOTHING = "nothing"  # the result has only what the operator provides: `d`, `>=`
+    COUNTERS = "counters"  # operands' counters merge in; outcomes would be lost: `+`
+    ALL = "all"  # counters and outcomes pass through: `kh`, outcome keywords
+
+
 RESERVED_CHARS = frozenset("()")
 
 
@@ -47,6 +57,14 @@ class Operator:
     pack: str
     arg: Arg = Arg.NONE  # postfix only
     right_assoc: bool = False  # infix only
+
+    # The contract checked when a formula is parsed (see check.py). All optional:
+    # requires=None skips the operand check; provides=None means the result is unknown,
+    # so checks that depend on it are skipped rather than failing.
+    requires: frozenset[str] | None = None  # names each operand must have
+    provides: frozenset[str] | None = None  # counters the result has
+    outcomes: frozenset[str] = field(default=frozenset())  # outcome names the result has
+    keeps: Keeps = Keeps.NOTHING  # what passes through from operands
 
     def __post_init__(self) -> None:
         if not self.symbol:
@@ -64,6 +82,20 @@ class Operator:
             raise ValueError(f"operator {self.symbol!r}: only postfix operators take an arg")
         if self.right_assoc and self.kind is not Kind.INFIX:
             raise ValueError(f"operator {self.symbol!r}: only infix operators have associativity")
+        for name in (*(self.requires or ()), *(self.provides or ()), *self.outcomes):
+            if not is_value_name(name):
+                raise ValueError(f"operator {self.symbol!r}: invalid value name {name!r}")
+        if self.provides is None and (self.outcomes or self.keeps is not Keeps.NOTHING):
+            raise ValueError(
+                f"operator {self.symbol!r}: outcomes and keeps describe the result, "
+                "so provides must be set too (an empty set is fine)"
+            )
+        both = (self.provides or frozenset()) & self.outcomes
+        if both:
+            raise ValueError(
+                f"operator {self.symbol!r}: {sorted(both)[0]!r} can't be both a counter "
+                "and an outcome"
+            )
 
     @property
     def follows_operand(self) -> bool:

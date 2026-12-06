@@ -39,8 +39,12 @@ class RollContext:
         return Pool(rolled, rolled_from=(die,))
 
     def observe(self, value: Value) -> None:
-        """Record the newest state (e.g. dropped) of the dice in a value. The evaluator
-        calls this for every value it computes."""
+        """Record the newest state (e.g. dropped) of the dice in a value.
+
+        The evaluator calls this for every value it computes. An operator that drops
+        dice and then returns a Result (so the marked pool never reaches the evaluator)
+        should call it itself, so the roll's record shows which dice counted.
+        """
         if not isinstance(value, Pool):
             return
         for rolled in value.dice:

@@ -1,5 +1,8 @@
 """Rolling with the core pack. FixedRng.faces(...) picks the faces each die shows, in order."""
 
+import re
+from collections.abc import Callable
+
 import pytest
 
 from astragal import Result, Roller, RollError
@@ -75,8 +78,6 @@ def test_keep_ties_keep_earlier_dice() -> None:
         ("600d6+600d6", "more than 1000 dice"),  # the limit is per roll, not per term
         ("5kh1", "'kh' needs dice on its left, but got the number 5"),
         ("(2d6+1)kh1", "'kh' needs dice"),  # after arithmetic, it's no longer a pool
-        ("(4d6>=5)+1", r"'\+' needs a total on both sides, but got successes=\d"),
-        ("(4d6>=5)d6", r"the number of dice must be a number, but got successes=\d"),
     ],
 )
 def test_roll_errors(formula: str, message: str) -> None:
@@ -93,3 +94,26 @@ def test_empty_pool_of_symbol_dice_has_zero_counters() -> None:
 def test_max_dice_is_configurable() -> None:
     with pytest.raises(RollError, match="more than 3 dice"):
         Roller(max_dice=3).roll("4d6")
+
+
+TIERED = Result({"total": 9}, outcomes={"pbta.tier": "weak hit"})
+
+
+@pytest.mark.parametrize(
+    ("call", "symbol"),
+    [
+        (lambda ctx: core_module.add(ctx, TIERED, Result({"total": 1})), "+"),
+        (lambda ctx: core_module.subtract(ctx, Result({"total": 1}), TIERED), "-"),
+        (lambda ctx: core_module.negate(ctx, TIERED), "-"),
+        (lambda ctx: core_module.roll_many(ctx, TIERED, Result({"total": 6})), "d"),
+        (lambda ctx: core_module.divide(ctx, Result({"total": 1}), TIERED), "/"),
+    ],
+)
+def test_core_refuses_to_discard_outcomes(
+    call: Callable[[RollContext], object], symbol: str
+) -> None:
+    ctx = RollContext(FixedRng(), max_dice=10)
+    with pytest.raises(
+        RollError, match=f"'{re.escape(symbol)}' would discard the outcome 'pbta.tier'"
+    ):
+        call(ctx)

@@ -103,13 +103,13 @@ class _Parse:
                 break
             self._advance()
             if op.kind is Kind.POSTFIX:
-                left = Postfix(op, left, self._postfix_arg(op))
+                left = Postfix(op, left, self._postfix_arg(op), pos=token.start)
             else:
                 # Left-associative: the right side must bind tighter than `op` itself, so
                 # in `1 - 2 - 3` the second `-` waits for this loop: (- (- 1 2) 3).
                 # Right-associative: allow the same precedence: (^ 2 (^ 3 2)).
                 right_bp = op.precedence - 1 if op.right_assoc else op.precedence
-                left = Infix(op, left, self._expression(right_bp))
+                left = Infix(op, left, self._expression(right_bp), pos=token.start)
         self.depth -= 1
         return left
 
@@ -119,7 +119,7 @@ class _Parse:
         if token.kind is TokenKind.NUMBER:
             if len(token.text) > MAX_NUMBER_DIGITS:
                 raise self._error(f"number is too long (at most {MAX_NUMBER_DIGITS} digits)", token)
-            return Number(int(token.text))
+            return Number(int(token.text), pos=token.start)
         if token.kind is TokenKind.LPAREN:
             inner = self._expression(0)
             closing = self._advance()
@@ -128,7 +128,7 @@ class _Parse:
             return inner
         if token.kind is TokenKind.OP and token.text in self.parser.starts:
             op = self.parser.starts[token.text]
-            return Prefix(op, self._expression(op.precedence))
+            return Prefix(op, self._expression(op.precedence), pos=token.start)
         raise self._unexpected(token)
 
     def _postfix_arg(self, op: Operator) -> int | None:

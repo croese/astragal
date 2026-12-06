@@ -1,6 +1,6 @@
 # astragal — architecture
 
-How the modules fit together, as of build step 2. [design.md](design.md) says *why*;
+How the modules fit together, as of build step 3. [design.md](design.md) says *why*;
 this says *where*. Update it when the structure changes.
 
 ## 1. The layers
@@ -17,10 +17,12 @@ flowchart TB
 
     subgraph plugins["Plugins"]
         core["packs/core.py<br/>the core pack: + - * / d kh kl >= <="]
-        pack["pack.py<br/>Pack, @prefix / @infix / @postfix,<br/>PrefixImpl / InfixImpl / PostfixImpl"]
+        shipped["packs/pbta.py, packs/fitd.py<br/>SHIPPED catalog in packs/__init__.py"]
+        pack["pack.py<br/>Pack, @prefix / @infix / @postfix,<br/>outcome(), PrefixImpl / InfixImpl / PostfixImpl"]
     end
 
     subgraph parsing["Parsing: string to tree"]
+        check["check.py<br/>check(): requires / provides"]
         parser["parser.py<br/>Parser (Pratt)"]
         lexer["lexer.py<br/>Lexer, Token"]
         tree["tree.py<br/>Number, Prefix, Infix, Postfix"]
@@ -32,36 +34,48 @@ flowchart TB
         values["values.py<br/>Pool, Value"]
     end
 
+    subgraph interpret["Interpret: values to outcomes"]
+        rules["rules.py<br/>Rule, RuleInput,<br/>range_table, first_match"]
+    end
+
     subgraph data["Data"]
         dice["dice.py<br/>Face, Die, RolledDie"]
-        result["result.py<br/>Result"]
+        result["result.py<br/>Result, Outcomes"]
         rng["rng.py<br/>Rng, StdlibRng"]
     end
 
     subgraph foundation["Foundation: imports nothing from astragal"]
-        operators["operators.py<br/>Operator, Kind, Arg, Precedence"]
+        operators["operators.py<br/>Operator, Kind, Arg, Precedence, Keeps"]
+        names["names.py<br/>is_value_name"]
         errors["errors.py"]
     end
 
     main --> roller
     roller --> parser
+    roller --> check
+    check --> tree
     roller --> evaluate
     roller --> core
     core --> pack
+    shipped --> pack
+    main --> shipped
     evaluate --> pack
     evaluate --> tree
     evaluate --> context
     pack --> context
     pack --> operators
+    pack --> rules
     parser --> lexer
     parser --> tree
     tree --> operators
+    rules --> values
     context --> values
     context --> rng
     values --> dice
     values --> result
     dice --> rng
-    result --> dice
+    dice --> names
+    result --> names
 ```
 
 The two halves meet in only three places:
@@ -74,9 +88,7 @@ The two halves meet in only three places:
   **`roller.py`**, which wires everything together.
 
 `errors.py` is imported almost everywhere; its arrows are left out to keep the
-diagram readable. One small oddity: `result.py` imports `dice.py` only for
-`is_counter_name()`. That helper could move to a module of its own if the
-dependency ever gets in the way.
+diagram readable.
 
 ## 2. Two moments: building a roller, and rolling
 
@@ -98,7 +110,8 @@ flowchart LR
         direction TB
         r1["formula string"] --> r2["Lexer → tokens"]
         r2 --> r3["Parser → tree"]
-        r3 --> r4["new RollContext<br/>rng, dice limit, dice list"]
+        r3 --> r3b["check(): contracts fit?<br/>→ FormulaCheckError"]
+        r3b --> r4["new RollContext<br/>rng, dice limit, dice list"]
         r4 --> r5["evaluate(tree)"]
         r5 --> r6["Result"]
     end
@@ -151,8 +164,13 @@ sequenceDiagram
 | `Die` | A kind of die (d6, dF): name and faces. | dice.py | when a die is defined |
 | `RolledDie` | One die after rolling: which face, serial, dropped or not. | dice.py | per die rolled |
 | `Pool` | Dice that are still dice, so `kh` can drop and `>=` can count them. | values.py | by dice operators |
-| `Result` | Named counters (`total`, `successes`), int-like when there is a `total`. | result.py | by arithmetic, `>=`, and at the end of each roll |
+| `Result` | Named counters (`total`, `successes`), int-like when there is a `total`, plus `.outcomes`. | result.py | by arithmetic, `>=`, outcome operators, and at the end of each roll |
+| `Outcomes` | Named interpret values (`pbta.tier`: `"weak hit"`, `sr.glitch`: `True`). Never summed; separate from counters. | result.py | by outcome operators (step 3) |
 | `Value` | `Pool \| Result`: what flows between operator functions. | values.py | n/a (a type) |
+| `Rule` | Any callable `(RuleInput) -> outcome value or None`. None means "doesn't apply". | rules.py | by pack authors, or `range_table` / `first_match` |
+| `Contract` | The optional `requires` / `provides` / `outcomes` / `keeps` declarations on an operator. | pack.py (stored on `Operator`) | by pack authors |
+| `Shape` | What the checker knows a value will carry (counter and outcome names), or unknown. | check.py | per tree node, at parse time |
+| `RuleInput` | What a rule reads: a `Result` (counters, outcomes, int-like) plus the dice behind it. | rules.py | when an outcome operator runs a rule |
 | `RollRecord` | Formula, result, and every die in its final state. Grows in step 4. | roller.py | per `roll_record()` |
 
 ## 5. The design pipeline, and what exists so far
@@ -162,6 +180,6 @@ sequenceDiagram
 | parse | `lexer.py`, `parser.py` → `tree.py` | done (step 1) |
 | roll | `evaluate.py`, `context.py`, operator functions in packs | done (step 2) |
 | aggregate | `Pool.to_result()` (sum counters); `>=`/`<=` count successes | basic; cancellation rules come with packs |
-| interpret | — | step 3 (`range_table`, outcome operators like `fitd`) |
+| interpret | `Result.outcomes`, `rules.py`, `Pack.outcome` | done (step 3) |
 | record | `RollRecord` (formula, result, dice) | minimal; step 4 adds seed, versions, `verify` |
-| `requires` / `provides` checks | — | not started: `(4d6>=5)+1` fails at roll time, not parse time (see design.md, "Plugins communicate through declared named values") |
+| `requires` / `provides` checks | `check.py`, contracts on `Operator` | done (step 3): `(4d6>=5)+1` and `3d6 fitd + 2` fail when parsed; undeclared operators are unchecked |

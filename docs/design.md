@@ -60,15 +60,18 @@ formula string
 
 ## Interpret stage: callables are the single contract
 
-- Every interpret rule is a callable `(result) -> outcome`.
-- `range_table({...})` is just a helper that builds such a callable:
+- Every interpret rule is a callable `(roll) -> outcome or None`, where the roll is a `RuleInput` (a `Result` plus the dice behind it) and `None` means "doesn't apply".
+- `range_table({...})` is just a helper that builds such a callable. It knows which counter it reads, so it declares its own `requires`:
   ```python
-  pbta = range_table({"10+": "strong", "7-9": "weak", "..6": "miss"}, requires={"total"})
+  pbta = range_table({"10+": "strong", "7-9": "weak", "..6": "miss"})  # reads `total`
   ```
+  Overlapping ranges are an error when the table is built; gaps are allowed and match nothing.
 - Rules that look at the whole pool (FitD crit = two or more 6s, Shadowrun glitch = ones > half the pool) are plain Python callables too.
 - Composition is just functions: `first_match(crit_rule, range_table(...))`.
-- In formula strings, a pack's outcome syntax (`3d6 fitd`) is a postfix operator with the lowest precedence (`Precedence.OUTCOME`). The parser gives it no special meaning; the pack registers what it does at roll time (aggregation and/or interpret hooks).
-- Misuse such as `3d6 fitd + 2` (adding to an outcome) is rejected by `requires`/`provides` validation when the formula is parsed: `fitd` provides an outcome but no `total`, and `+` requires `total`. There is no special "must be outermost" rule for outcome operators.
+- In formula strings, a pack's outcome syntax (`3d6 fitd`) is a postfix operator with the lowest precedence (`Precedence.OUTCOME`). The parser gives it no special meaning; the pack registers what it does at roll time. Outcomes are attached by operators, not by a separate stage after evaluation, because some systems need to roll or aggregate differently as part of reading the dice (FitD: highest die; with zero dice, 2d6 keep lowest and no crit).
+- **Outcome values are named values** in `result.outcomes`, separate from counters: namespaced name → `str | bool | int` (`{"pbta.tier": "weak hit"}`, `{"sr.glitch": True}`). They are never summed. Counters pass through an outcome operator, so `2d6+1 pbta` still has `total` 9.
+- Rules receive the counters **and** the dice (for pool-aware rules). `pack.outcome("pbta", rules={"pbta.tier": range_table(...)})` wraps named rules into a postfix outcome operator. The rules run in order and each sees the outcomes set before it; the names are what the keyword provides, and must start with the pack's name. A rule returning `None` is a `RollError` unless its name is listed in `optional=`, so a declared outcome is always there. Systems that need more (FitD) write a normal `@pack.postfix` operator that returns outcomes, calling `ctx.observe` on any pool whose drops it wants recorded.
+- `requires` / `provides` declarations are **optional** on operators: `requires` (names each operand must have), `provides` (counters of the result), `outcomes` (outcome names of the result) and `keeps` (what passes through from operands: nothing, counters, or all). They can be given directly on `@prefix`/`@infix`/`@postfix` or as a reusable `Contract`. Formula positions are kept on tree nodes so these errors point at the operator; core and outcome operators declare theirs, and undeclared operators are unchecked. Misuse is rejected when the formula is parsed: `(4d6>=5)+1` because `+` requires `total`, and `3d6 fitd + 2` because an operand carrying outcomes can only feed an operator that declares it keeps them (`+` would discard them). There is no special "must be outermost" grammar rule.
 
 ## Decorators and registries
 
@@ -122,4 +125,4 @@ formula string
 2. Arbitrary-face dice + named-counter results, plus a small example CLI app (`python -m astragal "4d6kh3"`) that grows with each later step and tries out the public API
 3. Outcome tiers (interpret stage, `range_table`, callable rules)
 4. Reproducible records (seeded RNG, record format, `verify`)
-5. Packs: PbtA and FitD (simple, test the tier design) → Fate → WoD/Shadowrun → Genesys
+5. Packs: PbtA and FitD (simple, test the tier design) → Fate → WoD/Shadowrun → Genesys. First versions of PbtA and FitD already ship from step 3 (`astragal.packs.pbta`, `astragal.packs.fitd`), so step 5 polishes them (PbtA's 12+ advanced tier, FitD resistance rolls, a Python API like `fitd.action(n)`) before moving on.

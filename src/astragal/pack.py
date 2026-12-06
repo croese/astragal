@@ -5,13 +5,16 @@ cases) can define the same names without interfering, and a roller only sees the
 packs it was given.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from types import MappingProxyType
-from typing import Protocol
+from typing import Protocol, TypedDict, Unpack
 
 from astragal.context import RollContext
-from astragal.operators import Arg, Kind, Operator
-from astragal.values import Value
+from astragal.errors import RollError
+from astragal.names import is_value_name
+from astragal.operators import Arg, Keeps, Kind, Operator, Precedence
+from astragal.rules import Rule, RuleInput, rule_requires
+from astragal.values import Pool, Value, as_result
 
 # What each kind of operator does at roll time. Parameters are positional-only (`/`),
 # so implementations can name them however they like.
@@ -27,6 +30,24 @@ class InfixImpl(Protocol):
 
 class PostfixImpl(Protocol):
     def __call__(self, ctx: RollContext, operand: Value, arg: int | None, /) -> Value: ...
+
+
+class Contract(TypedDict, total=False):
+    """What an operator may declare for checking at parse time (all optional).
+
+    requires: names each operand must have, e.g. {"total"}
+    provides: counters the result has, e.g. {"successes"}
+    outcomes: outcome names the result has; must start with the pack's name
+    keeps:    what passes through from operands (Keeps.NOTHING, COUNTERS or ALL)
+
+    An operator that declares none of provides/outcomes/keeps has an *unknown* result,
+    and checks that depend on it are skipped. See check.py.
+    """
+
+    requires: Collection[str]
+    provides: Collection[str]
+    outcomes: Collection[str]
+    keeps: Keeps
 
 
 class Pack:
@@ -81,7 +102,9 @@ class Pack:
     # Registering. Each decorator builds (and so validates) the Operator when the
     # decorator line runs, and returns the function unchanged.
 
-    def prefix[F: PrefixImpl](self, symbol: str, *, precedence: int) -> Callable[[F], F]:
+    def prefix[F: PrefixImpl](
+        self, symbol: str, *, precedence: int, **contract: Unpack[Contract]
+    ) -> Callable[[F], F]:
         """Register an operator that comes before its operand: `-x`, `d20`.
 
         The function gets the roll context and the operand's value::
@@ -90,7 +113,7 @@ class Pack:
             def advantage(ctx: RollContext, operand: Value) -> Value:
                 ...  # roll the die again with ctx.roll(...) and keep the higher one
         """
-        op = self._operator(symbol, Kind.PREFIX, precedence)
+        op = self._operator(symbol, Kind.PREFIX, precedence, contract)
 
         def register(func: F) -> F:
             self._claim(op)
@@ -100,7 +123,12 @@ class Pack:
         return register
 
     def infix[F: InfixImpl](
-        self, symbol: str, *, precedence: int, right_assoc: bool = False
+        self,
+        symbol: str,
+        *,
+        precedence: int,
+        right_assoc: bool = False,
+        **contract: Unpack[Contract],
     ) -> Callable[[F], F]:
         """Register an operator between two operands: `x + y`, `3d6`.
 
@@ -112,7 +140,7 @@ class Pack:
 
         With ``right_assoc=True``, ``a op b op c`` groups as ``a op (b op c)``.
         """
-        op = self._operator(symbol, Kind.INFIX, precedence, right_assoc=right_assoc)
+        op = self._operator(symbol, Kind.INFIX, precedence, contract, right_assoc=right_assoc)
 
         def register(func: F) -> F:
             self._claim(op)
@@ -122,7 +150,12 @@ class Pack:
         return register
 
     def postfix[F: PostfixImpl](
-        self, symbol: str, *, precedence: int, arg: Arg = Arg.NONE
+        self,
+        symbol: str,
+        *,
+        precedence: int,
+        arg: Arg = Arg.NONE,
+        **contract: Unpack[Contract],
     ) -> Callable[[F], F]:
         """Register an operator after its operand, optionally taking a number: `4d6kh3`.
 
@@ -137,7 +170,7 @@ class Pack:
             def keep_highest(ctx: RollContext, operand: Value, count: int | None) -> Value:
                 ...  # `4d6kh3` gives count=3, `2d20kh` gives count=None
         """
-        op = self._operator(symbol, Kind.POSTFIX, precedence, arg=arg)
+        op = self._operator(symbol, Kind.POSTFIX, precedence, contract, arg=arg)
 
         def register(func: F) -> F:
             self._claim(op)
@@ -146,15 +179,102 @@ class Pack:
 
         return register
 
+    def outcome(
+        self,
+        keyword: str,
+        *,
+        rules: Mapping[str, Rule],
+        optional: Collection[str] = (),
+        precedence: int = Precedence.OUTCOME,
+    ) -> PostfixImpl:
+        """Register a postfix keyword that reads the roll and sets named outcomes::
+
+            pbta.outcome("pbta", rules={
+                "pbta.tier": range_table({"10+": "strong hit", "7-9": "weak hit", "..6": "miss"}),
+            })
+
+        `2d6+1 pbta` then keeps the counters (total 9) and adds the outcome
+        `pbta.tier: "weak hit"`. Rules run in order, and each sees the outcomes set
+        before it, so one keyword can build several related outcomes::
+
+            sr.outcome("sr", rules={"sr.glitch": glitch, "sr.critical_glitch": critical})
+
+        Outcome names must start with this pack's name. A rule returning None is a
+        RollError, unless its name is in `optional`: then the outcome is just left unset.
+
+        For systems that must roll or aggregate differently while reading the dice
+        (FitD: highest die, or 2d6 lowest with zero dice), write a `@pack.postfix`
+        operator instead and return a Result with outcomes. Returns the generated
+        operator function, which can be called directly in tests.
+        """
+        if not rules:
+            raise ValueError(f"outcome {keyword!r} needs at least one rule")
+        prefix = f"{self.name}."
+        for name in rules:
+            if not name.startswith(prefix) or not is_value_name(name):
+                raise ValueError(
+                    f"outcome names in pack {self.name!r} must look like "
+                    f"'{prefix}something', got {name!r}"
+                )
+        unknown = set(optional) - rules.keys()
+        if unknown:
+            raise ValueError(f"optional names {sorted(unknown)} have no rule in {keyword!r}")
+        named_rules = dict(rules)  # a copy: changing the caller's dict later has no effect
+        may_be_unset = frozenset(optional)
+
+        def interpret(ctx: RollContext, operand: Value, arg: int | None) -> Value:
+            result = as_result(operand)
+            dice = operand.dice if isinstance(operand, Pool) else ()
+            for name, rule in named_rules.items():
+                if name in result.outcomes:
+                    raise RollError(f"{name!r} is already set; is {keyword!r} used twice?")
+                roll = RuleInput(dict(result), outcomes=dict(result.outcomes), dice=dice)
+                value = rule(roll)
+                if value is None:
+                    if name in may_be_unset:
+                        continue
+                    raise RollError(f"{keyword!r}: {rule!r} gave no {name!r} for {roll!r}")
+                result = result.with_outcomes({name: value})
+            return result
+
+        interpret.__qualname__ = interpret.__name__ = f"outcome_{keyword}"
+        contract = Contract(
+            # Optional outcomes may be absent, so only the others are promised.
+            outcomes=named_rules.keys() - may_be_unset,
+            provides=(),
+            keeps=Keeps.ALL,
+        )
+        needs: set[str] = set()
+        for rule in named_rules.values():
+            needed = rule_requires(rule)
+            if needed is None:
+                break  # a rule that doesn't declare: leave requires unchecked
+            needs |= needed
+        else:  # runs only if the loop didn't break: every rule declared
+            # Leave out this keyword's own outcomes: later rules may read earlier ones.
+            contract["requires"] = needs - named_rules.keys()
+        self.postfix(keyword, precedence=precedence, **contract)(interpret)
+        return interpret
+
     def _operator(
         self,
         symbol: str,
         kind: Kind,
         precedence: int,
+        contract: Contract,
         *,
         arg: Arg = Arg.NONE,
         right_assoc: bool = False,
     ) -> Operator:
+        requires = contract.get("requires")
+        outcomes = frozenset(contract.get("outcomes", ()))
+        for name in outcomes:
+            if not name.startswith(f"{self.name}."):
+                raise ValueError(
+                    f"outcome names in pack {self.name!r} must look like "
+                    f"'{self.name}.something', got {name!r}"
+                )
+        declares_result = contract.keys() & {"provides", "outcomes", "keeps"}
         return Operator(
             symbol=symbol,
             kind=kind,
@@ -162,6 +282,10 @@ class Pack:
             pack=self.name,
             arg=arg,
             right_assoc=right_assoc,
+            requires=None if requires is None else frozenset(requires),
+            provides=frozenset(contract.get("provides", ())) if declares_result else None,
+            outcomes=outcomes,
+            keeps=contract.get("keeps", Keeps.NOTHING),
         )
 
     def _claim(self, op: Operator) -> None:

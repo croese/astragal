@@ -6,10 +6,21 @@ Also an example of using the public API: everything here goes through `Roller`.
 import argparse
 import sys
 from collections.abc import Sequence
+from importlib import import_module
 from itertools import groupby
 
-from astragal import FormulaSyntaxError, Roller, RollError, RollRecord, StdlibRng, __version__
+from astragal import (
+    FormulaSyntaxError,
+    Pack,
+    PackConflictError,
+    Roller,
+    RollError,
+    RollRecord,
+    StdlibRng,
+    __version__,
+)
 from astragal.dice import RolledDie
+from astragal.packs import SHIPPED, load_shipped
 
 
 def format_dice(dice: Sequence[RolledDie]) -> str:
@@ -30,18 +41,53 @@ def format_record(record: RollRecord) -> str:
     return line
 
 
+def load_pack(spec: str) -> Pack:
+    """A shipped pack by name (`pbta`), or your own as `module:attribute` (`mygame:pack`)."""
+    if ":" in spec:
+        module_name, _, attribute = spec.partition(":")
+        try:
+            pack = getattr(import_module(module_name), attribute)
+        except (ImportError, AttributeError) as error:
+            raise ValueError(f"can't load pack {spec!r}: {error}") from None
+        if not isinstance(pack, Pack):
+            raise ValueError(f"{spec!r} is a {type(pack).__name__}, not a Pack")
+        return pack
+    try:
+        return load_shipped(spec)
+    except KeyError:
+        raise ValueError(
+            f"no shipped pack called {spec!r}; choose from {', '.join(SHIPPED)}, "
+            "or load your own as module:attribute"
+        ) from None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m astragal",
         description="Roll dice formulas. Dropped dice are shown in parentheses.",
-        epilog='examples: "3d6+2"  "d20+5"  "4d6kh3"  "2d20kl1"  "8d10>=8"',
+        epilog=(
+            'examples: "3d6+2"  "d20+5"  "4d6kh3"  "2d20kl1"  "8d10>=8"  "2d6+1 pbta"  "3d6 fitd"'
+        ),
     )
     parser.add_argument("formulas", nargs="+", metavar="FORMULA", help="a dice formula")
     parser.add_argument("--seed", type=int, help="seed the dice, to repeat a roll exactly")
+    parser.add_argument(
+        "--pack",
+        action="append",
+        metavar="NAME",
+        help=(
+            f"load only these packs (repeatable): {', '.join(SHIPPED)}, or your own as "
+            "module:attribute. Default: all shipped packs. core is always loaded."
+        ),
+    )
     parser.add_argument("--version", action="version", version=f"astragal {__version__}")
     args = parser.parse_args(argv)
 
-    roller = Roller(rng=StdlibRng(args.seed))
+    try:
+        packs = [load_pack(spec) for spec in args.pack or SHIPPED]
+        roller = Roller(packs, rng=StdlibRng(args.seed))
+    except (ValueError, PackConflictError) as error:
+        parser.error(str(error))  # prints usage and the message, exits with status 2
     status = 0
     for formula in args.formulas:
         try:

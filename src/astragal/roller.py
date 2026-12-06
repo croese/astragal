@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from astragal.check import check
 from astragal.context import RollContext
 from astragal.dice import RolledDie
 from astragal.errors import PackConflictError
@@ -62,8 +63,11 @@ class Roller:
         self.max_dice = max_dice
 
     def parse(self, formula: str) -> Expr:
-        """Parse a formula into an expression tree. Raises FormulaSyntaxError."""
-        return self._parser.parse(formula)
+        """Parse a formula into an expression tree and check that its operators' declared
+        contracts fit. Raises FormulaSyntaxError, or its subclass FormulaCheckError."""
+        tree = self._parser.parse(formula)
+        check(tree, formula)
+        return tree
 
     def roll(self, formula: str) -> Result:
         """Parse and roll a formula. Raises FormulaSyntaxError or RollError."""

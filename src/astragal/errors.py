@@ -21,8 +21,18 @@ class FormulaSyntaxError(ValueError):
         return f"{self.message}\n  {self.formula}\n  {' ' * self.position}^"
 
 
-class UnknownCounterError(KeyError):
-    """A result was asked for a counter it doesn't have."""
+class FormulaCheckError(FormulaSyntaxError):
+    """A formula parsed, but its parts don't fit together: an operator needs a value its
+    operand doesn't have, or would discard an outcome. Found before any dice are rolled.
+
+    A subclass of FormulaSyntaxError, so code that catches that catches this too.
+    """
+
+
+class UnknownNameError(KeyError):
+    """A result was asked for a value it doesn't have. Subclasses say which kind."""
+
+    kind = "value"
 
     def __init__(self, name: str, available: list[str]) -> None:
         super().__init__(name)
@@ -32,7 +42,15 @@ class UnknownCounterError(KeyError):
     def __str__(self) -> str:
         # KeyError's own __str__ shows repr(args[0]); give a readable message instead.
         names = ", ".join(repr(n) for n in self.available) or "none"
-        return f"result has no counter {self.name!r} (it has: {names})"
+        return f"result has no {self.kind} {self.name!r} (it has: {names})"
+
+
+class UnknownCounterError(UnknownNameError):
+    kind = "counter"
+
+
+class UnknownOutcomeError(UnknownNameError):
+    kind = "outcome"
 
 
 class RollError(ValueError):

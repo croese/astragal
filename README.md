@@ -1,5 +1,10 @@
 # astragal
 
+[![PyPI](https://img.shields.io/pypi/v/astragal)](https://pypi.org/project/astragal/)
+[![CI](https://img.shields.io/github/actions/workflow/status/croese/astragal/ci.yml?branch=main&label=CI)](https://github.com/croese/astragal/actions/workflows/ci.yml)
+[![Python versions](https://img.shields.io/pypi/pyversions/astragal)](https://pypi.org/project/astragal/)
+[![License](https://img.shields.io/pypi/l/astragal)](https://github.com/croese/astragal/blob/main/LICENSE)
+
 A dice roller for tabletop games, as a Python library and a command. It reads dice
 formulas like `4d6kh3` or `10d10!>=8`, knows how several game systems read a roll, and
 can prove a roll wasn't faked.

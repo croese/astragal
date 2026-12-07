@@ -51,6 +51,9 @@ and point at the release's tag, e.g.
 matches that release. They 404 on GitHub until the tag exists. Update them to the new
 tag in each release.
 
+The header image is the exception: it links to `main`, so it shows on GitHub before a
+tag exists.
+
 ## Making a release
 
 1. Update `version` in `pyproject.toml`, the version in `tests/test_package.py`, the

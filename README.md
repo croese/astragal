@@ -1,5 +1,7 @@
 # astragal
 
+<img src="https://raw.githubusercontent.com/croese/astragal/main/docs/images/header.svg" alt="astragal: dice formulas, game systems, verifiable rolls. Four dice for 4d6kh3 give 16, with the 1 dropped." width="100%">
+
 [![PyPI](https://img.shields.io/pypi/v/astragal)](https://pypi.org/project/astragal/)
 [![CI](https://img.shields.io/github/actions/workflow/status/croese/astragal/ci.yml?branch=main&label=CI)](https://github.com/croese/astragal/actions/workflows/ci.yml)
 [![Python versions](https://img.shields.io/pypi/pyversions/astragal)](https://pypi.org/project/astragal/)
